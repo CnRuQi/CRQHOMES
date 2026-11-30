@@ -32,6 +32,28 @@ describe('stripMarkdown', () => {
     expect(text).toContain('链接文字')
     expect(text).toContain('分隔线之后的正文')
   })
+
+  it('剥离边界强调标记但保留词内下划线与单波浪号', () => {
+    const source =
+      '这是 **加粗**、*斜体*、~~删除线~~、_italic_、__SITE_TIMEZONE__，以及 _重点_。还有 XYZZY_BODY_NEEDLE_2026、foo__bar、模块_名称 与 ~50ms。'
+    const text = stripMarkdown(source)
+
+    expect(text).toContain('加粗')
+    expect(text).toContain('斜体')
+    expect(text).toContain('删除线')
+    expect(text).toContain('italic')
+    expect(text).toContain('SITE_TIMEZONE')
+    expect(text).toContain('重点')
+    expect(text).toContain('XYZZY_BODY_NEEDLE_2026')
+    expect(text).toContain('foo__bar')
+    expect(text).toContain('模块_名称')
+    expect(text).toContain('~50ms')
+    expect(text).not.toContain('**')
+    expect(text).not.toContain('~~')
+    expect(text).not.toContain('_italic_')
+    expect(text).not.toContain('__SITE_TIMEZONE__')
+    expect(text).not.toContain('_重点_')
+  })
 })
 
 describe('buildExcerpt', () => {
@@ -80,5 +102,17 @@ describe('buildExcerpt', () => {
   it('正文短于目标长度时整段返回，不加省略号', () => {
     const excerpt = buildExcerpt('短正文', '正文', 80)
     expect(excerpt).toBe('短正文')
+  })
+
+  it('正文中含下划线的标识符关键词能准确定位并完整保留，便于前端高亮', () => {
+    const content =
+      '前导段落内容占据足够长度。'.repeat(6) +
+      '核心配置项为 XYZZY_BODY_NEEDLE_2026，请勿遗漏。' +
+      '后续说明文字继续延伸。'.repeat(6)
+    const excerpt = buildExcerpt(content, 'XYZZY_BODY_NEEDLE_2026', 60)
+
+    expect(excerpt).toContain('XYZZY_BODY_NEEDLE_2026')
+    expect(excerpt.startsWith('…')).toBe(true)
+    expect(excerpt.endsWith('…')).toBe(true)
   })
 })

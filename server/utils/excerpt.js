@@ -24,7 +24,8 @@ function stripMarkdown(source) {
     .replace(/^>\s?/gm, '') // 引用
     .replace(/^\s*[-+*]\s+/gm, '') // 列表
     .replace(/^\s*(-{3,}|\*{3,}|_{3,})\s*$/gm, ' ') // 分隔线
-    .replace(/[*_~]{1,3}/g, '') // 强调
+    .replace(/\*{1,3}|~~/g, '') // 强调（*）与删除线（~~）
+    .replace(/(?<![\p{L}\p{N}_])_{1,3}(?!_)|(?<!_)_{1,3}(?![\p{L}\p{N}_])/gu, '') // 强调（_），保留词内下划线
     .replace(/\s+/g, ' ')
     .trim()
 }

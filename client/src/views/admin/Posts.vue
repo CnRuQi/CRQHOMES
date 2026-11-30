@@ -507,6 +507,11 @@ tbody tr:hover td {
   inset: -4px;
 }
 
+/* drag-handle 含 1px 透明边框（border-box 下 padding-box 为 34px），外扩 5px 以达到 44×44px 触控热区 */
+.drag-handle::before {
+  inset: -5px;
+}
+
 .top-btn:hover {
   background: var(--tint-primary-weak);
   opacity: 1;

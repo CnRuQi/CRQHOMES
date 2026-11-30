@@ -223,7 +223,7 @@ onUnmounted(() => {
 
 // setup 顶层调用：随数据响应式更新，组件卸载时自动清理 SEO meta
 useSeo({
-  title: computed(() => post.value?.title || ''),
+  title: computed(() => post.value?.title || '文章详情'),
   description: computed(() => post.value?.summary || post.value?.title || ''),
   keywords: computed(() => (post.value?.tags || []).join(',')),
   image: computed(() => post.value?.cover_image || ''),

@@ -477,6 +477,7 @@ a.tag:hover,
   font-size: var(--fs-micro);
   font-weight: var(--weight-medium);
   letter-spacing: var(--tracking-wide);
+  white-space: nowrap;
 }
 
 .status-tag.published {

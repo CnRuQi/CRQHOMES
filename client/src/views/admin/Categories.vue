@@ -131,7 +131,7 @@
                   type="text"
                   class="form-input"
                   placeholder="用于URL，如：tech"
-                  pattern="[a-z0-9-]+"
+                  pattern="[a-z0-9\-]+"
                   title="仅允许小写字母、数字和连字符"
                   required
                 />

@@ -124,4 +124,23 @@ describe('分类弹窗焦点与提交状态', () => {
     expect(document.activeElement).toBe(wrapper.find('.page-header button').element)
     wrapper.unmount()
   })
+
+  it('分类别名 pattern 在 HTML5 /v 正则模式下合法且按预期校验', async () => {
+    const wrapper = await mountCategories()
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('新建分类'))
+      .trigger('click')
+    await flushPromises()
+
+    const pattern = wrapper.find('#category-slug').attributes('pattern')
+    expect(pattern).toBeTruthy()
+    const regex = new RegExp(`^(?:${pattern})$`, 'v')
+    expect(regex.test('tech')).toBe(true)
+    expect(regex.test('vue-3-notes')).toBe(true)
+    expect(regex.test('INVALID')).toBe(false)
+    expect(regex.test('bad slug')).toBe(false)
+    expect(regex.test('bad_slug')).toBe(false)
+    wrapper.unmount()
+  })
 })

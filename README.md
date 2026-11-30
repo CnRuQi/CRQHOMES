@@ -4,17 +4,17 @@
 
 一个现代化的个人博客系统，采用「枯木冷茶」(Zen Wood) 配色方案，支持文章管理、暗色模式、动画效果和响应式布局，前后端分离，安全优先。
 
-**当前版本：v2.1.1**
+**当前版本：v2.2.0**
 
-> 说明：v2.1.1 来自一次真机走查，修复封面失败态外泄工程文案、搜索结果无法自解释、404 脱离站点外壳、归档条目触屏无点击提示、文章页缺少上下篇等问题，并把图片 CSP 白名单改为可配置、把字体从第三方 CDN 收回本地。详细变更见 [`docs/releases/v2.1.1.md`](docs/releases/v2.1.1.md)。
+> 说明：v2.2.0 落地全栈深度代码审查修复与多轮真实浏览器全流程验收，修复鉴权 401 重定向竞态、请求取消态透传、搜索卸载污染、归档 `SITE_TIMEZONE` 跨时区分桶与总数、已发布文章锁定 `slug`、上传校验与限流、sitemap 缓存限流、5xx 生产日志、词内下划线摘录高亮、分类别名 `/v` 正则校验、文章离开后 `document.title` 回退以及移动端触控热区/标签折行等问题，并升级前后端依赖消除 CI high/critical 安全漏洞。详细变更见 [`docs/releases/v2.2.0.md`](docs/releases/v2.2.0.md)。
 >
-> v2.1.0 完成前台获奖级设计迭代（落雪、墨点光标、磁性交互、主题墨晕扩散），并修复全站按钮着色失效、文章页标题永久隐藏、封面加载态布局跳动三个系统性 CSS 缺陷，触控目标补齐 44px 标准。详细变更见 [`docs/releases/v2.1.0.md`](docs/releases/v2.1.0.md)；v2.0.1 安全修复见 [`docs/releases/v2.0.1.md`](docs/releases/v2.0.1.md)。
+> v2.1.1 真机走查修复、字体自托管与 CSP 图片白名单见 [`docs/releases/v2.1.1.md`](docs/releases/v2.1.1.md)；v2.1.0 前台设计迭代见 [`docs/releases/v2.1.0.md`](docs/releases/v2.1.0.md)；v2.0.1 安全修复见 [`docs/releases/v2.0.1.md`](docs/releases/v2.0.1.md)。
 
 ## 当前审计进度
 
-v2.0.1 在 v2.0.0 全面审计修复基础上，补充 Cookie 写请求来源校验、登录密码字节上限、公开浏览写入和上传请求资源边界、可配置共享限流，以及前后台竞态与错误状态修复。生产环境多实例部署应配置共享限流 store；默认进程内 store 只适用于单实例。
+v2.2.0 在 v2.1.1 真机走查与 v2.0.1 安全边界基础上，完成全栈代码审查、Teamwork 隔离集成/E2E 验证与真实 Chromium 桌面/移动端全量交互验收。生产环境多实例部署应配置共享限流 store；默认进程内 store 只适用于单实例。
 
-前端 Markdown 内容现由 `MarkdownContent.vue` 以 Vue VNode 渲染，原始 HTML 被忽略，链接协议受限并经过 DOMPurify 防御；没有使用 `v-html`。后台编辑器按路由懒加载，公开路由不加载编辑器 chunk。当前前后端共 133 个测试用例通过；root、server、client 的官方 registry 依赖审计均为 0 vulnerabilities。编辑器 chunk 仍有约 882.24 kB 的 Vite warning，详见 v2.0.1 Release Notes。
+前端 Markdown 内容现由 `MarkdownContent.vue` 以 Vue VNode 渲染，原始 HTML 被忽略，链接协议受限并经过 DOMPurify 防御；没有使用 `v-html`。后台编辑器按路由懒加载，公开路由不加载编辑器 chunk。当前前后端共 170 个测试用例通过（前端 62 + 后端 108）；root、server、client 官方 registry 依赖审计均为 0 high / 0 critical（生产依赖 0 vulnerabilities）。编辑器 chunk 仍有约 882.87 kB 的 Vite warning，详见 v2.2.0 Release Notes。
 
 ## 功能特性
 

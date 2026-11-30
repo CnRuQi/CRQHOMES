@@ -371,7 +371,7 @@ onUnmounted(() => {
 
 .pagination-btn {
   min-width: 5.5rem;
-  min-height: 2.5rem;
+  min-height: 2.75rem;
   padding: var(--space-2) var(--space-4);
   background: var(--bg-elevated);
   border: 1px solid var(--border-color);

@@ -90,6 +90,7 @@ const offlineNotice = computed(() =>
 )
 
 async function handleLogin() {
+  if (loading.value) return
   loading.value = true
   error.value = ''
 
@@ -100,12 +101,13 @@ async function handleLogin() {
 
   try {
     await authStore.login(form.value.username, form.value.password)
-    // redirect 仅允许站内路径（以 / 开头且非协议相对 //），防开放重定向
+    // redirect 仅允许站内路径（以 / 开头、非协议相对 // 且不能回跳登录页本身），防开放重定向与套娃
     const rawRedirect = route.query.redirect
     const redirect =
       typeof rawRedirect === 'string' &&
       rawRedirect.startsWith('/') &&
-      !rawRedirect.startsWith('//')
+      !rawRedirect.startsWith('//') &&
+      !rawRedirect.startsWith('/admin/login')
         ? rawRedirect
         : '/admin'
     router.push(redirect)

@@ -1,6 +1,15 @@
 const express = require('express')
 const router = express.Router()
-const { getSitemapData } = require('../controllers/sitemapController')
+const { createRateLimit } = require('../middleware/rateLimit')
+const { getCachedSitemapData } = require('../controllers/sitemapController')
+
+const sitemapLimiter = createRateLimit('sitemap', {
+  windowMs: 15 * 60 * 1000,
+  limit: 120,
+  message: 'Too Many Requests',
+  standardHeaders: true,
+  legacyHeaders: false,
+})
 
 function escapeXml(str) {
   return String(str)
@@ -12,9 +21,9 @@ function escapeXml(str) {
 }
 
 // GET /sitemap.xml
-router.get('/', (req, res) => {
+router.get('/', sitemapLimiter, (req, res) => {
   try {
-    const { siteUrl, posts, categories } = getSitemapData(req)
+    const { siteUrl, posts, categories } = getCachedSitemapData(req)
 
     let xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">

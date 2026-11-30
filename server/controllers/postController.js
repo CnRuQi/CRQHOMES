@@ -1,7 +1,26 @@
+const config = require('../config')
 const { getDb } = require('../db')
 const { AppError } = require('../middleware/error')
 const { success, paginate, parsePagination, normalizeTags, parseTags } = require('../utils/helpers')
 const { buildExcerpt } = require('../utils/excerpt')
+const { invalidateSitemapCache } = require('./sitemapController')
+
+const archiveFormatterCache = new Map()
+function getArchiveYearMonth(isoTime, timeZone = config.siteTimezone || 'Asia/Shanghai') {
+  let formatter = archiveFormatterCache.get(timeZone)
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+    })
+    archiveFormatterCache.set(timeZone, formatter)
+  }
+  const parts = formatter.formatToParts(new Date(isoTime))
+  const year = Number(parts.find((p) => p.type === 'year').value)
+  const month = Number(parts.find((p) => p.type === 'month').value)
+  return { year, month, key: `${year}-${String(month).padStart(2, '0')}` }
+}
 
 // 排序用的时间表达式：published_at 缺失时回退 created_at。
 // 列表与归档必须用同一套语义，否则同一批数据在两处的先后次序会对不上
@@ -167,8 +186,9 @@ function buildPostQueryConditions(query, options = {}) {
   }
 
   if (tag) {
-    where += " AND p.tags LIKE ? ESCAPE '\\'"
-    params.push(`%${escapeLike(tag)}%`)
+    // 逗号边界包裹精确匹配，避免 ?tag=Java 误命中 JavaScript
+    where += " AND (',' || COALESCE(p.tags, '') || ',') LIKE ? ESCAPE '\\'"
+    params.push(`%,${escapeLike(tag)},%`)
   }
 
   if (keyword) {
@@ -467,6 +487,7 @@ function createPost(req, res, next) {
 
     const post = db.prepare('SELECT * FROM posts WHERE id = ?').get(result.lastInsertRowid)
     post.tags = parseTags(post.tags)
+    invalidateSitemapCache()
 
     success(res, { post }, '文章创建成功')
   } catch (error) {
@@ -536,9 +557,9 @@ function updatePost(req, res, next) {
       throw new AppError('内容不能为空', 400)
     }
 
-    // 如果标题变化，重新生成 slug
+    // 已发布文章锁定 slug 防外链/SEO 断链；仅草稿或历史空 slug 时随标题更新
     let slug = existingPost.slug
-    if (title !== existingPost.title) {
+    if ((!slug || Number(existingPost.status) === 0) && title !== existingPost.title) {
       slug = ensureUniqueSlug(db, generateSlug(title), id)
     }
 
@@ -578,6 +599,7 @@ function updatePost(req, res, next) {
 
     const post = db.prepare('SELECT * FROM posts WHERE id = ?').get(id)
     post.tags = parseTags(post.tags)
+    invalidateSitemapCache()
 
     success(res, { post }, '文章更新成功')
   } catch (error) {
@@ -603,6 +625,7 @@ function deletePost(req, res, next) {
       db.prepare('DELETE FROM posts WHERE id = ?').run(id)
       db.prepare('DELETE FROM view_tracking WHERE post_id = ?').run(id)
     })()
+    invalidateSitemapCache()
 
     success(res, null, '文章删除成功')
   } catch (error) {
@@ -656,13 +679,16 @@ function getArchives(req, res, next) {
       )
       .all(pageSize, offset)
 
-    // 按年月分组（与列表按 published_at 排序保持一致）
+    // 按站点时区（默认 Asia/Shanghai）按年月分组，并统一归一化返回时间为 UTC ISO，
+    // 避免云主机 UTC 时区与读者时区不一致导致月初文章分错月份
     const archives = {}
-    posts.forEach((post) => {
-      const date = new Date(toIso(post.published_at || post.created_at))
-      const year = date.getFullYear()
-      const month = date.getMonth() + 1
-      const key = `${year}-${month.toString().padStart(2, '0')}`
+    posts.forEach((row) => {
+      const post = {
+        ...row,
+        published_at: toIso(row.published_at),
+        created_at: toIso(row.created_at),
+      }
+      const { year, month, key } = getArchiveYearMonth(post.published_at || post.created_at)
 
       if (!archives[key]) {
         archives[key] = { year, month, posts: [] }

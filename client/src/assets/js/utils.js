@@ -43,15 +43,23 @@ export function formatNumber(num) {
   return num.toString()
 }
 
-// 防抖
+// 防抖（附带 cancel 方法，供组件卸载或即时筛选时清理残留定时任务）
 export function debounce(fn, delay = 300) {
   let timer = null
-  return function (...args) {
+  const debounced = function (...args) {
     if (timer) clearTimeout(timer)
     timer = setTimeout(() => {
+      timer = null
       fn.apply(this, args)
     }, delay)
   }
+  debounced.cancel = () => {
+    if (timer) {
+      clearTimeout(timer)
+      timer = null
+    }
+  }
+  return debounced
 }
 
 // 生成分页页码范围

@@ -21,7 +21,7 @@
           </div>
           <div class="link-group">
             <h2>管理</h2>
-            <router-link to="/admin/login">后台登录</router-link>
+            <router-link to="/admin">后台管理</router-link>
           </div>
         </nav>
       </div>
@@ -38,13 +38,7 @@
             rel="noopener noreferrer"
             class="police-link"
           >
-            <img
-              src="https://beian.mps.gov.cn/img/logo01.dd7ff50e.png"
-              alt="网安备"
-              width="16"
-              height="16"
-              loading="lazy"
-            />
+            <img src="/beian-logo.svg" alt="网安备" width="16" height="16" loading="lazy" />
             <span>川公网安备51180202512082号</span>
           </a>
         </div>
@@ -241,8 +235,8 @@ function scrollTop() {
 .back-top {
   position: fixed;
   right: var(--space-6);
-  bottom: var(--space-6);
-  z-index: 40;
+  bottom: calc(var(--space-6) + var(--safe-bottom));
+  z-index: var(--z-floating);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -369,11 +363,6 @@ function scrollTop() {
 
   .footer-links {
     gap: var(--space-12);
-  }
-
-  /* 移动端没有 hover：回顶按钮改为行内展示，占位更稳 */
-  .back-top {
-    align-self: flex-start;
   }
 
   .footer-desc {

@@ -52,6 +52,16 @@ function parseCspImgOrigins(value) {
   ]
 }
 
+function normalizeSiteTimezone(value) {
+  const tz = typeof value === 'string' && value.trim() ? value.trim() : 'Asia/Shanghai'
+  try {
+    new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date(0))
+  } catch (_error) {
+    throw new Error(`SITE_TIMEZONE 不是有效的 IANA 时区: ${tz}`)
+  }
+  return tz
+}
+
 function normalizeSiteUrl(value, env) {
   const raw = typeof value === 'string' ? value.trim() : ''
   if (!raw) {
@@ -152,6 +162,8 @@ function createConfig(environment = process.env) {
 
     // 站点基础 URL（sitemap 生成使用；生产环境必须显式配置）
     siteUrl: normalizeSiteUrl(environment.SITE_URL, env),
+    // 归档按年月分桶使用的 IANA 时区，避免云主机 UTC 与站点所在时区偏差导致跨月错桶
+    siteTimezone: normalizeSiteTimezone(environment.SITE_TIMEZONE),
 
     // 认证 Cookie 配置（httpOnly，防 XSS 窃取）
     cookie: {

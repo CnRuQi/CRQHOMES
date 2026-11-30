@@ -110,6 +110,16 @@
         </template>
 
         <EmptyState
+          v-else-if="loadError"
+          icon="alert"
+          text="文章加载失败"
+          hint="网络连接异常或服务暂时不可用，请重试"
+        >
+          <button type="button" class="btn btn-primary" @click="loadPost">重新加载</button>
+          <router-link to="/" class="btn btn-secondary">返回首页</router-link>
+        </EmptyState>
+
+        <EmptyState
           v-else
           icon="alert"
           text="文章不存在"
@@ -140,6 +150,7 @@ const toast = useToast()
 
 // 初值为 true：onMounted 发起请求前若已完成首次渲染，会先走 v-else 分支闪一帧「文章不存在」
 const loading = ref(true)
+const loadError = ref(false)
 const post = ref(null)
 const prevPost = ref(null)
 const nextPost = ref(null)
@@ -148,7 +159,9 @@ const coverImageFailed = ref(false)
 // 阅读进度：0–1 的比值写进 CSS 变量，由 transform 绘制（不触发重排）。
 // 滚动事件用 rAF 合并，一帧最多写一次变量。
 const progress = ref(0)
-let progressTicking = false
+let progressRaf = 0
+let activeController = null
+let unmounted = false
 
 function updateProgress() {
   const root = document.documentElement
@@ -157,20 +170,53 @@ function updateProgress() {
 }
 
 function handleScroll() {
-  if (progressTicking) return
-  progressTicking = true
-  requestAnimationFrame(() => {
-    progressTicking = false
+  if (progressRaf) return
+  progressRaf = requestAnimationFrame(() => {
+    progressRaf = 0
     updateProgress()
   })
+}
+
+async function loadPost() {
+  activeController?.abort()
+  activeController = new AbortController()
+  loading.value = true
+  loadError.value = false
+  try {
+    const res = await postStore.fetchPost(route.params.slug, { signal: activeController.signal })
+    if (unmounted) return
+    coverImageFailed.value = false
+    post.value = res.data.post
+    prevPost.value = res.data.prev || null
+    nextPost.value = res.data.next || null
+  } catch (error) {
+    if (unmounted || error?.canceled) return
+    console.error('获取文章失败:', error)
+    // 只有明确 404 才显示「文章不存在」，网络/5xx/限流显示可重试错误态
+    loadError.value = error?.code !== 404
+    toast.error(error?.code === 404 ? '文章不存在' : '加载文章失败，请稍后重试')
+  } finally {
+    if (!unmounted) {
+      loading.value = false
+      // 正文渲染完成后高度才确定，重新量一次进度
+      handleScroll()
+    }
+  }
 }
 
 onMounted(() => {
   window.addEventListener('scroll', handleScroll, { passive: true })
   window.addEventListener('resize', handleScroll)
+  loadPost()
 })
 
 onUnmounted(() => {
+  unmounted = true
+  activeController?.abort()
+  if (progressRaf) {
+    cancelAnimationFrame(progressRaf)
+    progressRaf = 0
+  }
   window.removeEventListener('scroll', handleScroll)
   window.removeEventListener('resize', handleScroll)
 })
@@ -193,24 +239,6 @@ function goBack() {
     router.push('/')
   }
 }
-
-onMounted(async () => {
-  loading.value = true
-  try {
-    const res = await postStore.fetchPost(route.params.slug)
-    coverImageFailed.value = false
-    post.value = res.data.post
-    prevPost.value = res.data.prev || null
-    nextPost.value = res.data.next || null
-  } catch (error) {
-    console.error('获取文章失败:', error)
-    toast.error('加载文章失败')
-  } finally {
-    loading.value = false
-    // 正文渲染完成后高度才确定，重新量一次进度
-    handleScroll()
-  }
-})
 
 function handleCoverError() {
   coverImageFailed.value = true

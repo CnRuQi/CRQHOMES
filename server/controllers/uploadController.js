@@ -32,34 +32,36 @@ function verifyFileType(filePath, claimedMimetype) {
     const stat = fs.fstatSync(fd)
     if (stat.size < 12) return false
 
-    // 读取整个文件（受 MAX_FILE_SIZE 限制，安全）：
-    // 头部魔数 + 尾部结构校验，拦截「合法头部 + 任意 payload」的 polyglot 文件
-    const buffer = Buffer.alloc(stat.size)
-    fs.readSync(fd, buffer, 0, stat.size, 0)
+    // 读取头部 12 字节与尾部 12 字节：避免同步将高达 5MB 的文件整块读入内存阻塞事件循环，
+    // 同时保留头部魔数 + 尾部结构（EOI / IEND / Trailer / RIFF 长度）完整性校验
+    const head = Buffer.alloc(12)
+    fs.readSync(fd, head, 0, 12, 0)
 
-    if (!expected.every((byte, i) => buffer[i] === byte)) {
+    if (!expected.every((byte, i) => head[i] === byte)) {
       return false
     }
+
+    const tailSize = Math.min(12, stat.size)
+    const tail = Buffer.alloc(tailSize)
+    fs.readSync(fd, tail, 0, tailSize, stat.size - tailSize)
 
     switch (claimedMimetype) {
       case 'image/jpeg':
         // JPEG 必须以 EOI 标记 FFD9 结尾（拦截尾部追加 HTML/PHP 的 polyglot）
-        return stat.size >= 4 && buffer[stat.size - 2] === 0xff && buffer[stat.size - 1] === 0xd9
+        return tailSize >= 2 && tail[tailSize - 2] === 0xff && tail[tailSize - 1] === 0xd9
       case 'image/png':
         // PNG 必须以 IEND 块结尾: 00 00 00 00 49 45 4E 44 AE 42 60 82
         return (
-          stat.size >= 12 &&
-          buffer[stat.size - 12] === 0x00 &&
-          buffer.subarray(stat.size - 8, stat.size - 4).toString('latin1') === 'IEND'
+          tailSize >= 12 && tail[0] === 0x00 && tail.subarray(4, 8).toString('latin1') === 'IEND'
         )
       case 'image/gif':
         // GIF 必须以 0x3B（trailer）结尾
-        return buffer[stat.size - 1] === 0x3b
+        return tail[tailSize - 1] === 0x3b
       case 'image/webp': {
         // webp: RIFF + 文件长度字段 + WEBP 容器头，长度与文件大小必须一致
-        const riffSize = buffer.readUInt32LE(4)
+        const riffSize = head.readUInt32LE(4)
         const webpMagic = [0x57, 0x45, 0x42, 0x50] // "WEBP"
-        const hasWebpHeader = webpMagic.every((byte, i) => buffer[8 + i] === byte)
+        const hasWebpHeader = webpMagic.every((byte, i) => head[8 + i] === byte)
         return hasWebpHeader && riffSize === stat.size - 8
       }
       default:

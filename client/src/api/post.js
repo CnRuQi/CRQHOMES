@@ -1,23 +1,23 @@
 import api from './index'
 
 // 获取文章列表（前台）
-export function getPosts(params = {}) {
-  return api.get('/posts', { params })
+export function getPosts(params = {}, config = {}) {
+  return api.get('/posts', { ...config, params })
 }
 
 // 获取文章详情
-export function getPost(id) {
-  return api.get(`/posts/${id}`)
+export function getPost(id, config = {}) {
+  return api.get(`/posts/${encodeURIComponent(id)}`, config)
 }
 
 // 获取所有文章（后台）
-export function getAllPosts(params = {}) {
-  return api.get('/posts/admin', { params })
+export function getAllPosts(params = {}, config = {}) {
+  return api.get('/posts/admin', { ...config, params })
 }
 
 // 获取单篇文章（后台，含草稿）
-export function getPostForAdmin(id) {
-  return api.get(`/posts/admin/${id}`)
+export function getPostForAdmin(id, config = {}) {
+  return api.get(`/posts/admin/${encodeURIComponent(id)}`, config)
 }
 
 // 创建文章
@@ -41,8 +41,8 @@ export function toggleTop(id) {
 }
 
 // 获取归档
-export function getArchives(params = {}) {
-  return api.get('/posts/archives', { params })
+export function getArchives(params = {}, config = {}) {
+  return api.get('/posts/archives', { ...config, params })
 }
 
 // 更新排序
@@ -51,11 +51,11 @@ export function updateSortOrder(posts) {
 }
 
 // 获取文章统计
-export function getStats() {
-  return api.get('/posts/stats')
+export function getStats(config = {}) {
+  return api.get('/posts/stats', config)
 }
 
 // 搜索文章
-export function searchPosts(params = {}) {
-  return api.get('/posts/search', { params })
+export function searchPosts(params = {}, config = {}) {
+  return api.get('/posts/search', { ...config, params })
 }

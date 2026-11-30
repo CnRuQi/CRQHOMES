@@ -18,7 +18,7 @@
 .snowfall-layer {
   position: fixed;
   inset: 0;
-  z-index: 9990;
+  z-index: var(--z-atmosphere);
   width: 100%;
   height: 100%;
   pointer-events: none;
@@ -34,7 +34,7 @@
   position: fixed;
   top: 0;
   left: 0;
-  z-index: 9999;
+  z-index: var(--z-cursor);
   width: 7px;
   height: 7px;
   margin: -3.5px 0 0 -3.5px;

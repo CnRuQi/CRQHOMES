@@ -31,8 +31,20 @@ export const magnetic = {
     const strength = Math.min(Math.max(Number(binding.value) || 0.24, 0), 1)
     const MAX_SHIFT = 10
     let rect = null
+    let resetTimer = 0
+
+    const clearResetTransition = () => {
+      if (resetTimer) {
+        clearTimeout(resetTimer)
+        resetTimer = 0
+      }
+      el.removeEventListener('transitionend', clearResetTransition)
+      // 弹回结束后清掉行内 transition，交还宿主组件原有的 CSS 过渡（如 opacity/color）
+      el.style.transition = ''
+    }
 
     const measure = () => {
+      clearResetTransition()
       rect = el.getBoundingClientRect()
     }
 
@@ -59,9 +71,13 @@ export const magnetic = {
       cancelAnimationFrame(el.__magneticRaf || 0)
       el.__magneticRaf = 0
       rect = null
-      // 弹回交给一段一次性过渡：写完 transition 再清 transform，浏览器才会补间
+      clearResetTransition()
+      // 弹回交给一段一次性过渡：写完 transition 再清 transform，浏览器才会补间；
+      // 过渡完毕后移除行内 transition，避免永久覆盖组件自带过渡
       el.style.transition = 'transform 460ms cubic-bezier(0.22, 1, 0.36, 1)'
       el.style.transform = ''
+      el.addEventListener('transitionend', clearResetTransition, { once: true })
+      resetTimer = window.setTimeout(clearResetTransition, 520)
     }
 
     // 每次进入元素都重新测量：页面滚动后旧 rect 的中心点早已偏移，
@@ -69,6 +85,7 @@ export const magnetic = {
     el.__magneticMeasure = measure
     el.__magneticMove = onMove
     el.__magneticReset = reset
+    el.__magneticCleanup = clearResetTransition
     el.addEventListener('pointerenter', measure)
     el.addEventListener('pointermove', onMove)
     el.addEventListener('pointerleave', reset)
@@ -78,6 +95,7 @@ export const magnetic = {
     el.removeEventListener('pointerenter', el.__magneticMeasure)
     el.removeEventListener('pointermove', el.__magneticMove)
     el.removeEventListener('pointerleave', el.__magneticReset)
+    el.__magneticCleanup?.()
     cancelAnimationFrame(el.__magneticRaf || 0)
     el.classList.remove('is-magnetic')
     el.style.transform = ''

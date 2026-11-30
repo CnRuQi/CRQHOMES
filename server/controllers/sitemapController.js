@@ -1,6 +1,13 @@
 const { getDb } = require('../db')
 const config = require('../config')
 
+const SITEMAP_CACHE_TTL_MS = 60 * 1000
+const sitemapCache = new Map()
+
+function invalidateSitemapCache() {
+  sitemapCache.clear()
+}
+
 // 获取 sitemap 数据
 function getSitemapData(req) {
   const db = getDb()
@@ -36,4 +43,19 @@ function getSitemapData(req) {
   return { siteUrl, posts, categories }
 }
 
-module.exports = { getSitemapData }
+function getCachedSitemapData(req, ttlMs = SITEMAP_CACHE_TTL_MS) {
+  if (config.env === 'production' && !config.siteUrl) {
+    throw new Error('生产环境必须配置 SITE_URL')
+  }
+  const cacheKey = config.siteUrl || req.protocol + '://' + req.get('host')
+  const cached = sitemapCache.get(cacheKey)
+  const now = Date.now()
+  if (cached && cached.expiresAt > now) {
+    return cached.data
+  }
+  const data = getSitemapData(req)
+  sitemapCache.set(cacheKey, { data, expiresAt: now + ttlMs })
+  return data
+}
+
+module.exports = { getSitemapData, getCachedSitemapData, invalidateSitemapCache }

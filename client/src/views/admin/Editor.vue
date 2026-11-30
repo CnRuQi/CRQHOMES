@@ -31,7 +31,7 @@
           </div>
 
           <div class="form-group">
-            <MarkdownEditor v-model="form.content" />
+            <MarkdownEditor v-model="form.content" :on-upload="uploadImage" />
           </div>
         </div>
 
@@ -94,7 +94,11 @@
               </div>
 
               <!-- 上传模式 -->
-              <div v-if="coverMode === 'upload'" class="cover-upload">
+              <div
+                v-if="coverMode === 'upload'"
+                class="cover-upload"
+                :class="{ 'is-uploading': uploadingCover }"
+              >
                 <img
                   v-if="form.cover_image && !form.cover_image.startsWith('http')"
                   :src="form.cover_image"
@@ -103,7 +107,7 @@
                 />
                 <div v-else class="cover-placeholder">
                   <Icon name="camera" :size="32" />
-                  <span>点击上传图片</span>
+                  <span>{{ uploadingCover ? '上传中...' : '点击上传图片' }}</span>
                 </div>
                 <input
                   id="post-cover-upload"
@@ -111,6 +115,7 @@
                   accept="image/*"
                   class="cover-input"
                   aria-label="上传封面图"
+                  :disabled="uploadingCover"
                   @change="handleCoverUpload"
                 />
               </div>
@@ -134,6 +139,16 @@
                   />
                 </div>
               </div>
+
+              <button
+                v-if="form.cover_image"
+                type="button"
+                class="btn btn-sm btn-ghost cover-remove-btn"
+                :disabled="uploadingCover"
+                @click="form.cover_image = ''"
+              >
+                移除封面
+              </button>
             </div>
 
             <div class="form-group">
@@ -178,6 +193,7 @@ const isEdit = computed(() => !!route.params.id)
 
 const loading = ref(false)
 const saving = ref(false)
+const uploadingCover = ref(false)
 const dirty = ref(false) // 是否有未保存修改
 const categories = ref([])
 const coverMode = ref('upload') // 'upload' 或 'link'
@@ -204,8 +220,8 @@ watch(
 )
 
 function goBack() {
-  // 无历史记录（刷新后直接访问编辑页）时回文章列表
-  if (window.history.length > 1) {
+  // 仅存在站内历史时返回上一页，避免外部直达时跳离本站
+  if (router.options.history.state.back) {
     router.back()
   } else {
     router.push('/admin/posts')
@@ -228,6 +244,7 @@ async function fetchCategories() {
     ensureDefaultCategory()
   } catch (error) {
     console.error('获取分类失败:', error)
+    toast.error('分类列表加载失败，请刷新重试')
   }
 }
 
@@ -276,16 +293,20 @@ async function fetchPost() {
 }
 
 async function handleCoverUpload(e) {
+  if (uploadingCover.value) return
   const file = e.target.files[0]
   if (!file) return
 
+  uploadingCover.value = true
   try {
     const res = await uploadImage(file)
     form.value.cover_image = res.data.url
+    toast.success('封面上传成功')
   } catch (error) {
     console.error('上传失败:', error)
     toast.error('上传失败: ' + (error.message || '未知错误'))
   } finally {
+    uploadingCover.value = false
     // 重置 input，允许再次选择同一文件
     e.target.value = ''
   }
@@ -300,14 +321,17 @@ async function handleSaveDraft() {
     toast.warning('请输入文章标题')
     return
   }
+  if (!form.value.category_id) {
+    toast.warning('请选择文章分类')
+    return
+  }
   // 已发布文章转草稿会让文章立即下线，需明确确认。
-  // 发布时间不再被清除（服务端保留原值，转回发布态时恢复），所以提示里不再提这一条
+  // 不在请求成功前篡改 form.status，防止保存失败后本地状态漂移并绕过下一次确认
   if (isEdit.value && form.value.status === 1) {
     const confirmed = window.confirm('已发布的文章转为草稿后会立即下线。确定继续吗？')
     if (!confirmed) return
   }
-  form.value.status = 0
-  await savePost()
+  await savePost(0)
 }
 
 async function handlePublish() {
@@ -319,12 +343,15 @@ async function handlePublish() {
     toast.warning('请输入文章内容')
     return
   }
+  if (!form.value.category_id) {
+    toast.warning('请选择文章分类')
+    return
+  }
 
-  form.value.status = 1
-  await savePost()
+  await savePost(1)
 }
 
-async function savePost() {
+async function savePost(targetStatus) {
   if (saving.value) return // 防止双击重复提交
   saving.value = true
   const saveLocation = route.fullPath
@@ -332,12 +359,19 @@ async function savePost() {
     // datetime-local 给的是「本地时间、无时区」串（如 2026-08-29T22:30）。
     // 直接提交会让服务端按服务器自己的时区去解析，跨时区部署就会整体偏移。
     // 这里先转成带时区的 ISO 串，服务端才能还原成用户选定的那个时刻
-    const publishedAt = form.value.published_at
-      ? new Date(form.value.published_at).toISOString()
-      : ''
+    let publishedAt = ''
+    if (form.value.published_at) {
+      const parsedDate = new Date(form.value.published_at)
+      if (Number.isNaN(parsedDate.getTime())) {
+        toast.warning('发布时间格式无效，请重新选择')
+        return
+      }
+      publishedAt = parsedDate.toISOString()
+    }
 
     const data = {
       ...form.value,
+      status: targetStatus,
       is_top: form.value.is_top ? 1 : 0,
       published_at: publishedAt,
     }
@@ -348,6 +382,7 @@ async function savePost() {
       await createPost(data)
     }
 
+    form.value.status = targetStatus
     toast.success(isEdit.value ? '文章更新成功' : '文章创建成功')
     dirty.value = false
     saving.value = false
@@ -551,6 +586,16 @@ function handleBeforeUnload(e) {
   inset: 0;
   opacity: 0;
   cursor: pointer;
+}
+
+.cover-upload.is-uploading {
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+.cover-remove-btn {
+  margin-top: var(--space-2);
+  color: var(--text-muted);
 }
 
 .cover-link-input {

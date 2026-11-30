@@ -10,6 +10,10 @@ vi.mock('@/api/post', () => ({
   updateSortOrder: vi.fn(),
 }))
 
+vi.mock('@/api/category', () => ({
+  getCategories: vi.fn().mockResolvedValue({ data: { categories: [] } }),
+}))
+
 vi.mock('@/composables/useToast', () => ({
   useToast: () => ({ warning: vi.fn(), error: vi.fn(), success: vi.fn() }),
 }))

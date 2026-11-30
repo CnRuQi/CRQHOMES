@@ -113,31 +113,41 @@ describe('前台文章卡片语义', () => {
     expect(wrapper.find('.placeholder-icon').attributes('aria-hidden')).toBe('true')
   })
 
-  it('shows an accessible fallback when the cover image fails', async () => {
+  it('renders the same neutral placeholder for a missing and a failed cover', async () => {
     const router = await createTestRouter()
-    const wrapper = mount(PostCard, {
-      props: {
-        post: {
-          id: 2,
-          title: '失效封面文章',
-          cover_image: '/uploads/missing.png',
-          summary: '',
-          tags: [],
-          views: 0,
-          created_at: '2026-09-13T00:00:00.000Z',
+    const mountWith = (coverImage) =>
+      mount(PostCard, {
+        props: {
+          post: {
+            id: 2,
+            title: '封面占位文章',
+            cover_image: coverImage,
+            summary: '',
+            tags: [],
+            views: 0,
+            created_at: '2026-09-13T00:00:00.000Z',
+          },
         },
-      },
-      global: {
-        plugins: [router],
-        stubs: { Icon: iconStub },
-      },
-    })
+        global: {
+          plugins: [router],
+          stubs: { Icon: iconStub },
+        },
+      })
 
-    await wrapper.find('.card-cover img').trigger('error')
+    const withoutCover = mountWith('')
+    const withBrokenCover = mountWith('/uploads/missing.png')
+    await withBrokenCover.find('.card-cover img').trigger('error')
 
-    expect(wrapper.find('.card-cover img').exists()).toBe(false)
-    expect(wrapper.find('.image-fallback').attributes('role')).toBe('img')
-    expect(wrapper.find('.image-fallback').attributes('aria-label')).toBe('封面图片加载失败')
+    expect(withBrokenCover.find('.card-cover img').exists()).toBe(false)
+    expect(withoutCover.find('.card-cover').html()).toBe(withBrokenCover.find('.card-cover').html())
+
+    for (const wrapper of [withoutCover, withBrokenCover]) {
+      const fallback = wrapper.find('.card-cover.placeholder')
+      expect(fallback.attributes('role')).toBe('img')
+      expect(fallback.attributes('aria-label')).toBe('暂无封面')
+      expect(fallback.text()).not.toContain('失败')
+      expect(fallback.find('.placeholder-icon').exists()).toBe(true)
+    }
   })
 })
 

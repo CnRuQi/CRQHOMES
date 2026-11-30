@@ -13,8 +13,19 @@
 
     <div class="view-content">
       <div class="container">
-        <div v-if="loading" class="loading">
-          <div class="spinner"></div>
+        <!-- 加载态用与正文同构的骨架：标题宽度、正文行距、居中扉页都对得上，
+             数据到位时不发生跳动，也比一枚孤零零的 spinner 更能说明「在读什么」 -->
+        <div v-if="loading" class="article-skeleton" role="status" aria-busy="true">
+          <span class="sr-only">正在加载文章</span>
+          <div class="skeleton-head">
+            <span class="skeleton-pulse skeleton-chip"></span>
+            <span class="skeleton-pulse skeleton-chip short"></span>
+          </div>
+          <div class="skeleton-pulse skeleton-heading"></div>
+          <div class="skeleton-pulse skeleton-heading short"></div>
+          <div class="skeleton-pulse skeleton-line"></div>
+          <div class="skeleton-pulse skeleton-line"></div>
+          <div class="skeleton-pulse skeleton-line mid"></div>
         </div>
 
         <template v-else-if="post">
@@ -45,18 +56,15 @@
               </div>
             </header>
 
-            <!-- 封面：滚动离场时轻微上浮（scroll-driven，渐进增强） -->
-            <div v-if="post.cover_image" class="article-cover" data-reveal="blur">
-              <img
-                v-if="!coverImageFailed"
-                :src="post.cover_image"
-                :alt="post.title"
-                @error="handleCoverError"
-              />
-              <div v-else class="image-fallback" role="img" aria-label="封面图片加载失败">
-                <Icon name="camera" :size="28" />
-                <span>封面图片加载失败</span>
-              </div>
+            <!-- 封面：滚动离场时轻微上浮（scroll-driven，渐进增强）。
+                 加载失败时整块收起——封面是装饰，读者不需要为一张没加载出来的图
+                 让出一屏空白；无封面与失败最终都是「没有封面」，是同一种结果。 -->
+            <div
+              v-if="post.cover_image && !coverImageFailed"
+              class="article-cover"
+              data-reveal="blur"
+            >
+              <img :src="post.cover_image" :alt="post.title" @error="handleCoverError" />
             </div>
 
             <!-- 正文：.prose 排版系统由 main.css 统一提供，
@@ -65,6 +73,32 @@
             <div class="article-content">
               <MarkdownContent class="prose" :source="post.content" />
             </div>
+
+            <!-- 上下篇：读完一篇还能顺着时间线继续走，不必退回列表 -->
+            <nav
+              v-if="prevPost || nextPost"
+              class="post-neighbors"
+              :class="{ 'is-single': !prevPost || !nextPost }"
+              aria-label="文章导航"
+            >
+              <router-link
+                v-if="prevPost"
+                :to="`/post/${prevPost.slug}`"
+                class="neighbor neighbor-prev"
+              >
+                <span class="neighbor-label">上一篇</span>
+                <span class="neighbor-title">{{ prevPost.title }}</span>
+              </router-link>
+
+              <router-link
+                v-if="nextPost"
+                :to="`/post/${nextPost.slug}`"
+                class="neighbor neighbor-next"
+              >
+                <span class="neighbor-label">下一篇</span>
+                <span class="neighbor-title">{{ nextPost.title }}</span>
+              </router-link>
+            </nav>
 
             <!-- 文章底部 -->
             <footer class="article-footer">
@@ -107,6 +141,8 @@ const toast = useToast()
 // 初值为 true：onMounted 发起请求前若已完成首次渲染，会先走 v-else 分支闪一帧「文章不存在」
 const loading = ref(true)
 const post = ref(null)
+const prevPost = ref(null)
+const nextPost = ref(null)
 const coverImageFailed = ref(false)
 
 // 阅读进度：0–1 的比值写进 CSS 变量，由 transform 绘制（不触发重排）。
@@ -164,6 +200,8 @@ onMounted(async () => {
     const res = await postStore.fetchPost(route.params.slug)
     coverImageFailed.value = false
     post.value = res.data.post
+    prevPost.value = res.data.prev || null
+    nextPost.value = res.data.next || null
   } catch (error) {
     console.error('获取文章失败:', error)
     toast.error('加载文章失败')
@@ -188,6 +226,53 @@ function handleCoverError() {
    ============================================================ */
 .post-detail {
   min-height: 60vh;
+}
+
+/* ---------- 加载骨架 ---------- */
+/* 与成稿同构：扉页居中、标题两行、正文按 40rem 收窄，避免内容到达时整体跳动 */
+.article-skeleton {
+  max-width: var(--measure);
+  margin: 0 auto;
+  padding-top: var(--space-6);
+}
+
+.skeleton-head {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-8);
+}
+
+.skeleton-chip {
+  width: 4.5rem;
+  height: 1.5rem;
+  border-radius: var(--radius-full);
+}
+
+.skeleton-chip.short {
+  width: 6rem;
+}
+
+.skeleton-heading {
+  width: min(100%, 28rem);
+  height: 2.75rem;
+  margin: 0 auto var(--space-3);
+  border-radius: var(--radius-sm);
+}
+
+.skeleton-heading.short {
+  width: min(70%, 18rem);
+  margin-bottom: var(--space-10);
+}
+
+.skeleton-line {
+  height: 0.9rem;
+  margin-bottom: var(--space-4);
+  border-radius: var(--radius-xs);
+}
+
+.skeleton-line.mid {
+  width: 72%;
 }
 
 /* 阅读进度：页头下缘的一条墨线，长度即读到的位置。
@@ -319,23 +404,67 @@ function handleCoverError() {
   }
 }
 
-.image-fallback {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-3);
-  min-height: 12rem;
-  color: var(--text-disabled);
-  font-size: var(--fs-caption);
-  /* 与卡片无封面占位同一种纸面语言，不是一块突兀的白 */
-  background: linear-gradient(135deg, var(--bg-secondary) 0%, var(--bg-tertiary) 100%);
-}
-
 /* ---------- 正文 ---------- */
 .article-content {
   max-width: var(--measure);
   margin-inline: auto;
+}
+
+/* ---------- 上下篇 ---------- */
+.post-neighbors {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4);
+  max-width: var(--measure);
+  margin: var(--space-12) auto 0;
+}
+
+.neighbor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  transition:
+    border-color var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-fast) var(--ease-standard);
+}
+
+.neighbor:hover,
+.neighbor:focus-visible {
+  border-color: var(--border-hover);
+  background: var(--tint-primary-weak);
+}
+
+.neighbor-next {
+  text-align: right;
+}
+
+/* 只有一篇可走时，卡片拉满行宽——留一个空半边比不对称更难看 */
+.post-neighbors.is-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.post-neighbors.is-single .neighbor-next {
+  text-align: left;
+}
+
+.neighbor-label {
+  color: var(--text-disabled);
+  font-size: var(--fs-micro);
+  letter-spacing: var(--tracking-wider);
+}
+
+.neighbor-title {
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: var(--fs-sm);
+  line-height: var(--leading-snug);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ---------- 尾注 ---------- */
@@ -346,7 +475,7 @@ function handleCoverError() {
   justify-content: space-between;
   gap: var(--space-4);
   max-width: var(--measure);
-  margin: var(--space-12) auto 0;
+  margin: var(--space-8) auto 0;
   padding-top: var(--space-5);
   border-top: 1px solid var(--border-hairline);
 }
@@ -376,6 +505,15 @@ function handleCoverError() {
     flex-direction: column;
     align-items: stretch;
     text-align: center;
+  }
+
+  /* 窄屏上并排两张卡片会把标题压成一条缝，改为上下堆叠 */
+  .post-neighbors {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .neighbor-next {
+    text-align: left;
   }
 }
 </style>

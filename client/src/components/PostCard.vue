@@ -14,16 +14,11 @@
         <span class="cover-pending-icon" aria-hidden="true">✦</span>
         <div class="cover-overlay"></div>
       </div>
-      <div
-        v-else-if="imageFailed"
-        class="card-cover placeholder image-fallback"
-        role="img"
-        aria-label="封面图片加载失败"
-      >
-        <Icon name="camera" :size="28" />
-        <span>封面图片加载失败</span>
-      </div>
-      <div v-else class="card-cover placeholder">
+      <!--
+        无封面与封面加载失败共用同一套占位：读者不需要知道「图片挂了」，
+        两种状态在视觉上必须完全一致，页面上不出现工程文案。
+      -->
+      <div v-else class="card-cover placeholder image-fallback" role="img" aria-label="暂无封面">
         <span class="placeholder-icon" aria-hidden="true"></span>
       </div>
 
@@ -43,7 +38,7 @@
           </template>
         </h2>
 
-        <p v-if="post.summary" class="card-summary">
+        <p v-if="summarySource" class="card-summary">
           <template v-for="(part, i) in summaryParts" :key="i">
             <mark v-if="part.highlight">{{ part.text }}</mark>
             <span v-else>{{ part.text }}</span>
@@ -84,8 +79,11 @@ const props = defineProps({
 })
 
 const titleParts = computed(() => highlightParts(props.post.title, props.keyword))
+// 搜索页里，当关键词只命中正文时后端会补一段 excerpt：优先展示它，
+// 否则读者看不出这条结果为什么被搜出来。
+const summarySource = computed(() => props.post.excerpt || props.post.summary || '')
 const summaryParts = computed(() =>
-  highlightParts(truncate(props.post.summary, 100), props.keyword)
+  highlightParts(truncate(summarySource.value, 100), props.keyword)
 )
 const imageFailed = ref(false)
 const imageLoaded = ref(false)

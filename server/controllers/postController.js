@@ -1,6 +1,7 @@
 const { getDb } = require('../db')
 const { AppError } = require('../middleware/error')
 const { success, paginate, parsePagination, normalizeTags, parseTags } = require('../utils/helpers')
+const { buildExcerpt } = require('../utils/excerpt')
 
 // 排序用的时间表达式：published_at 缺失时回退 created_at。
 // 列表与归档必须用同一套语义，否则同一批数据在两处的先后次序会对不上
@@ -259,6 +260,34 @@ function getPostDetailStatements(db) {
          FROM posts p LEFT JOIN categories c ON p.category_id = c.id
          WHERE p.id = ? AND p.status = 1`
       ),
+      // 上下篇：与列表使用同一条时间表达式（发布时间优先），
+      // 同一时间戳用 id 兜底，保证任何数据下顺序都稳定
+      prevPost: db.prepare(
+        `SELECT p.slug, p.title FROM posts p
+         WHERE p.status = 1 AND p.id != ?
+           AND (
+             julianday(COALESCE(p.published_at, p.created_at)) < julianday(?)
+             OR (
+               julianday(COALESCE(p.published_at, p.created_at)) = julianday(?)
+               AND p.id < ?
+             )
+           )
+         ORDER BY julianday(COALESCE(p.published_at, p.created_at)) DESC, p.id DESC
+         LIMIT 1`
+      ),
+      nextPost: db.prepare(
+        `SELECT p.slug, p.title FROM posts p
+         WHERE p.status = 1 AND p.id != ?
+           AND (
+             julianday(COALESCE(p.published_at, p.created_at)) > julianday(?)
+             OR (
+               julianday(COALESCE(p.published_at, p.created_at)) = julianday(?)
+               AND p.id > ?
+             )
+           )
+         ORDER BY julianday(COALESCE(p.published_at, p.created_at)) ASC, p.id ASC
+         LIMIT 1`
+      ),
     }
     postDetailStatements.set(db, stmts)
   }
@@ -300,7 +329,13 @@ function getPost(req, res, next) {
     post.updated_at = toIso(post.updated_at)
     post.tags = parseTags(post.tags)
 
-    success(res, { post })
+    // 上下篇导航：读者读完一篇还需要继续走下去的入口。
+    // 参考时间必须取转换前的原始值，保证与 SQL 里的 julianday 同一口径
+    const refTime = post.published_at || post.created_at
+    const prev = stmts.prevPost.get(post.id, refTime, refTime, post.id) || null
+    const next = stmts.nextPost.get(post.id, refTime, refTime, post.id) || null
+
+    success(res, { post, prev, next })
   } catch (error) {
     next(error)
   }
@@ -649,6 +684,38 @@ function getArchives(req, res, next) {
   }
 }
 
+// 为「只在正文命中」的结果补一段可解释的命中片段。
+// 列表查询不取 content（正文体积大，列表用不上），因此只对当前页里
+// 标题与摘要都没命中的行，按 id 批量补查一次正文。
+function attachSearchExcerpts(db, list, keyword) {
+  const term = String(keyword || '').trim()
+  if (!term || !list.length) return list
+
+  const lower = term.toLowerCase()
+  const matchedInPreview = (post) =>
+    String(post.title || '')
+      .toLowerCase()
+      .includes(lower) ||
+    String(post.summary || '')
+      .toLowerCase()
+      .includes(lower)
+
+  const targets = list.filter((post) => !matchedInPreview(post))
+  if (!targets.length) return list
+
+  // json_each 完全参数化，不拼占位符数量
+  const rows = db
+    .prepare('SELECT id, content FROM posts WHERE id IN (SELECT value FROM json_each(?))')
+    .all(JSON.stringify(targets.map((post) => post.id)))
+  const contentById = new Map(rows.map((row) => [row.id, row.content]))
+
+  return list.map((post) => {
+    if (matchedInPreview(post)) return post
+    const excerpt = buildExcerpt(contentById.get(post.id), term)
+    return excerpt ? { ...post, excerpt } : post
+  })
+}
+
 // 搜索文章（标题+摘要+正文）
 function searchPosts(req, res, next) {
   try {
@@ -669,8 +736,9 @@ function searchPosts(req, res, next) {
     )
 
     const { list, total } = executePostListQuery(db, where, params, pageSize, offset, 'recent')
+    const listWithExcerpts = attachSearchExcerpts(db, list, keyword)
 
-    paginate(res, { list, total, page, pageSize })
+    paginate(res, { list: listWithExcerpts, total, page, pageSize })
   } catch (error) {
     next(error)
   }

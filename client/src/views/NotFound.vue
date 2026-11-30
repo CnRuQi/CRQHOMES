@@ -35,6 +35,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  /* 现在它渲染在站点外壳的 <main> 里，用视口比例撑出一块呼吸区，
+     而不是像独立页面那样自己吃掉整屏 */
+  min-height: 56vh;
   padding: var(--space-section) 0;
 }
 

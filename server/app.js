@@ -22,9 +22,16 @@ const app = express()
 app.set('trust proxy', config.trustProxy)
 
 // 安全中间件
+// img-src 默认只放行同源与 data:，外链封面需要显式配置 CSP_IMG_ORIGINS 才能加载。
+// 其余指令沿用 helmet 默认值（传入 directives 时 helmet 会自动合并默认项）。
 app.use(
   helmet({
     crossOriginResourcePolicy: { policy: 'cross-origin' },
+    contentSecurityPolicy: {
+      directives: {
+        'img-src': ["'self'", 'data:', ...config.csp.imgOrigins],
+      },
+    },
   })
 )
 

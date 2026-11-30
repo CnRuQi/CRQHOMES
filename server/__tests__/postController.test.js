@@ -17,6 +17,7 @@ let createPost
 let getAllPosts
 let getArchives
 let recordView
+let getPost
 let dbModulePath
 let originalDbModule = null
 
@@ -45,6 +46,7 @@ beforeAll(() => {
   getAllPosts = controller.getAllPosts
   getArchives = controller.getArchives
   recordView = controller.recordView
+  getPost = controller.getPost
 })
 
 afterAll(() => {
@@ -586,5 +588,87 @@ describe('view tracking capacity', () => {
     expect(
       db.prepare('SELECT row_count FROM view_tracking_stats WHERE id = 1').get().row_count
     ).toBe(2)
+  })
+})
+
+describe('getPost 上下篇', () => {
+  const schemaSql = () => readFileSync(join(__dirname, '..', 'db', 'schema.sql'), 'utf-8')
+
+  // 上下篇断言依赖库里恰好只有三篇，用独立内存库隔离，
+  // 避免被同一文件里其它用例插入的数据影响；结束后恢复原 db
+  function withFreshDb(run) {
+    const previous = db
+    const fresh = new Database(':memory:')
+    fresh.exec(schemaSql())
+    db = fresh
+    try {
+      return run(fresh)
+    } finally {
+      db = previous
+      fresh.close()
+    }
+  }
+
+  function addPost(fresh, { slug, title, publishedAt }) {
+    return fresh
+      .prepare(
+        `INSERT INTO posts (title, slug, content, summary, category_id, tags, is_top, status, sort_order, published_at)
+         VALUES (?, ?, '', '', NULL, '', 0, 1, 0, ?)`
+      )
+      .run(title, slug, publishedAt).lastInsertRowid
+  }
+
+  function fetchDetail(slug) {
+    const res = {
+      payload: null,
+      json(data) {
+        this.payload = data
+        return this
+      },
+    }
+    let error = null
+    getPost({ params: { idOrSlug: slug }, ip: '203.0.113.9', socket: {} }, res, (err) => {
+      error = err
+    })
+    return { res, error }
+  }
+
+  it('中间一篇同时返回上一篇与下一篇', () => {
+    withFreshDb((fresh) => {
+      addPost(fresh, { slug: 'p1', title: '第一篇', publishedAt: '2026-01-01 10:00:00' })
+      addPost(fresh, { slug: 'p2', title: '第二篇', publishedAt: '2026-02-01 10:00:00' })
+      addPost(fresh, { slug: 'p3', title: '第三篇', publishedAt: '2026-03-01 10:00:00' })
+
+      const { res, error } = fetchDetail('p2')
+      expect(error).toBeNull()
+      expect(res.payload.data.prev).toEqual({ slug: 'p1', title: '第一篇' })
+      expect(res.payload.data.next).toEqual({ slug: 'p3', title: '第三篇' })
+    })
+  })
+
+  it('首篇没有上一篇，末篇没有下一篇', () => {
+    withFreshDb((fresh) => {
+      addPost(fresh, { slug: 'q1', title: '较早', publishedAt: '2026-01-01 10:00:00' })
+      addPost(fresh, { slug: 'q2', title: '较晚', publishedAt: '2026-02-01 10:00:00' })
+
+      const first = fetchDetail('q1')
+      expect(first.res.payload.data.prev).toBeNull()
+      expect(first.res.payload.data.next.slug).toBe('q2')
+
+      const last = fetchDetail('q2')
+      expect(last.res.payload.data.next).toBeNull()
+      expect(last.res.payload.data.prev.slug).toBe('q1')
+    })
+  })
+
+  it('发布时间相同时按 id 兜底，仍能给出确定的邻居', () => {
+    withFreshDb((fresh) => {
+      addPost(fresh, { slug: 'same-a', title: 'A', publishedAt: '2026-05-01 10:00:00' })
+      addPost(fresh, { slug: 'same-b', title: 'B', publishedAt: '2026-05-01 10:00:00' })
+
+      const { res } = fetchDetail('same-b')
+      expect(res.payload.data.prev.slug).toBe('same-a')
+      expect(res.payload.data.next).toBeNull()
+    })
   })
 })

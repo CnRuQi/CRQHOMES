@@ -49,6 +49,14 @@ const routes = [
         component: () => import('@/views/Search.vue'),
         meta: { title: '搜索' },
       },
+      {
+        // 未匹配的路径也要留在站点外壳里：读者在 404 页仍需要导航与地标，
+        // 而不是被丢进一个没有页头页脚的孤立页面。
+        path: ':pathMatch(.*)*',
+        name: 'NotFound',
+        component: () => import('@/views/NotFound.vue'),
+        meta: { title: '页面不存在' },
+      },
     ],
   },
 
@@ -95,14 +103,6 @@ const routes = [
         meta: { title: '分类管理' },
       },
     ],
-  },
-
-  // 404
-  {
-    path: '/:pathMatch(.*)*',
-    name: 'NotFound',
-    component: () => import('@/views/NotFound.vue'),
-    meta: { title: '页面不存在' },
   },
 ]
 

@@ -998,9 +998,8 @@ a.tag:hover,
     padding: var(--space-16) var(--space-4);
   }
 
-  .prose {
-    font-size: var(--fs-base);
-  }
+  /* 正文在窄屏不再降档：--fs-base 在 320–768 区间只有 15px，
+     中文正文低于 16px 会让整屏阅读明显吃力。保持 --fs-md（16→17）。 */
 
   .prose > :where(h2) {
     margin-top: var(--space-12);

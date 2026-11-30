@@ -56,13 +56,9 @@
       })()
     </script>
 
-    <!-- 字体：国内镜像。CJK 家族按 Unicode 子集切分，浏览器只取实际用到的字形 -->
-    <link rel="preconnect" href="https://fonts.loli.net" crossorigin />
-    <link rel="dns-prefetch" href="https://fonts.loli.net" />
-    <link
-      href="https://fonts.loli.net/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Source+Sans+3:wght@300;400;500;600;700&family=Noto+Serif+SC:wght@400;600;700&family=Noto+Sans+SC:wght@300;400;500;700&family=JetBrains+Mono:wght@400;500&display=swap"
-      rel="stylesheet"
-    />
+    <!-- 字体已自托管（src/assets/fonts，仅 latin 子集），
+         不再依赖 fonts.loli.net：少一个第三方单点，也少一批跨域字体请求。
+         CJK 交给系统字体栈，中文不再拉取上百个 unicode-range 分片。 -->
   </head>
   <body>
     <div id="app"></div>

@@ -4,9 +4,11 @@
 
 一个现代化的个人博客系统，采用「枯木冷茶」(Zen Wood) 配色方案，支持文章管理、暗色模式、动画效果和响应式布局，前后端分离，安全优先。
 
-**当前版本：v2.1.0**
+**当前版本：v2.1.1**
 
-> 说明：v2.1.0 完成前台获奖级设计迭代（落雪、墨点光标、磁性交互、主题墨晕扩散），并修复全站按钮着色失效、文章页标题永久隐藏、封面加载态布局跳动三个系统性 CSS 缺陷，触控目标补齐 44px 标准。详细变更见 [`docs/releases/v2.1.0.md`](docs/releases/v2.1.0.md)；v2.0.1 安全修复见 [`docs/releases/v2.0.1.md`](docs/releases/v2.0.1.md)。
+> 说明：v2.1.1 来自一次真机走查，修复封面失败态外泄工程文案、搜索结果无法自解释、404 脱离站点外壳、归档条目触屏无点击提示、文章页缺少上下篇等问题，并把图片 CSP 白名单改为可配置、把字体从第三方 CDN 收回本地。详细变更见 [`docs/releases/v2.1.1.md`](docs/releases/v2.1.1.md)。
+>
+> v2.1.0 完成前台获奖级设计迭代（落雪、墨点光标、磁性交互、主题墨晕扩散），并修复全站按钮着色失效、文章页标题永久隐藏、封面加载态布局跳动三个系统性 CSS 缺陷，触控目标补齐 44px 标准。详细变更见 [`docs/releases/v2.1.0.md`](docs/releases/v2.1.0.md)；v2.0.1 安全修复见 [`docs/releases/v2.0.1.md`](docs/releases/v2.0.1.md)。
 
 ## 当前审计进度
 
@@ -177,6 +179,10 @@ TRUST_PROXY=1
 
 # 多实例部署时配置实现 createStore(name) 的共享限流 store 模块
 # RATE_LIMIT_STORE_MODULE=your-rate-limit-store-module
+
+# CSP 图片白名单：默认为空，即只允许同源与 data:。
+# 文章封面使用外链图床时必须在这里显式列出源，否则会被 Content-Security-Policy 拦截
+# CSP_IMG_ORIGINS=https://img.example.com,https://cdn.example.com
 
 # 可选额外 CSRF 来源白名单，多个来源用逗号分隔
 # CSRF_TRUSTED_ORIGINS=https://admin.example.com

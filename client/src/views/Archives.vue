@@ -36,12 +36,17 @@
                   >
                     <h3 class="month-title">
                       {{ pad2(archive.month) }}月
-                      <span class="archive-count">{{ archive.posts.length }}</span>
+                      <!-- 计数加单位：光秃秃的「1」既读不出含义，读屏也只会念成一个数字 -->
+                      <span class="archive-count">{{ archive.posts.length }} 篇</span>
                     </h3>
 
                     <ul class="archive-posts">
                       <li v-for="post in archive.posts" :key="post.id">
-                        <router-link :to="`/post/${post.slug || post.id}`" class="archive-item">
+                        <router-link
+                          :to="`/post/${post.slug || post.id}`"
+                          class="archive-item"
+                          :title="post.title"
+                        >
                           <time
                             class="item-date"
                             :datetime="post.published_at || post.created_at || undefined"
@@ -287,13 +292,23 @@ onMounted(async () => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  transition: color var(--dur-fast) var(--ease-standard);
+  /* 静止态就要看得出这是可点的条目：触屏没有 hover，
+     只靠悬停变色等于对触控用户隐藏了「这里能点」 */
+  text-decoration: underline;
+  text-decoration-color: var(--border-hover);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.28em;
+  transition:
+    color var(--dur-fast) var(--ease-standard),
+    text-decoration-color var(--dur-fast) var(--ease-standard);
 }
 
 /* 悬停只做两件事：行底泛出一层极淡的墨，日期转为主色。
    位移交给「条目本身」，不做整行横移——索引需要稳。 */
-.archive-item:hover .item-title {
+.archive-item:hover .item-title,
+.archive-item:focus-visible .item-title {
   color: var(--color-primary-dark);
+  text-decoration-color: currentColor;
 }
 
 .archive-item:hover .item-date {

@@ -63,4 +63,26 @@ describe('runtime configuration', () => {
     expect(config.rateLimit?.storeModule).toBe('blog-rate-limit-store')
     expect(createConfig(makeEnv()).rateLimit?.storeModule).toBe('')
   })
+
+  it('默认为空，即 CSP 只放行同源与 data:', () => {
+    expect(createConfig(makeEnv()).csp.imgOrigins).toEqual([])
+  })
+
+  it('按逗号解析 CSP 图片白名单并归一化为 origin', () => {
+    const config = createConfig(
+      makeEnv({ CSP_IMG_ORIGINS: ' https://img.example.com/a.png , https://cdn.example.com ' })
+    )
+
+    expect(config.csp.imgOrigins).toEqual(['https://img.example.com', 'https://cdn.example.com'])
+  })
+
+  it('拒绝非 http(s) 与含认证信息的 CSP 图片源', () => {
+    expect(() => createConfig(makeEnv({ CSP_IMG_ORIGINS: 'ftp://img.example.com' }))).toThrow(
+      /CSP_IMG_ORIGINS/
+    )
+    expect(() => createConfig(makeEnv({ CSP_IMG_ORIGINS: 'https://u:p@img.example.com' }))).toThrow(
+      /CSP_IMG_ORIGINS/
+    )
+    expect(() => createConfig(makeEnv({ CSP_IMG_ORIGINS: 'not-a-url' }))).toThrow(/CSP_IMG_ORIGINS/)
+  })
 })

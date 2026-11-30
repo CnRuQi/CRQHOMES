@@ -29,6 +29,10 @@
           </div>
         </header>
 
+        <!-- 常驻的读屏播报区：结果数量变化时界面本身没有可聚焦的变化，
+             靠这个节点把「找到几篇」告知辅助技术。视觉上不可见。 -->
+        <p class="sr-only" role="status" aria-live="polite">{{ statusText }}</p>
+
         <div v-if="loading" class="posts-grid">
           <SkeletonCard v-for="i in 3" :key="i" />
         </div>
@@ -59,7 +63,7 @@
           <div v-else class="search-hint">
             <Icon name="search" :size="40" class="hint-icon" />
             <p class="hint-text">输入关键词开始搜索</p>
-            <p class="hint-sub">标题与摘要都会被检索</p>
+            <p class="hint-sub">标题、摘要与正文都会被检索</p>
           </div>
         </template>
       </div>
@@ -68,7 +72,7 @@
 </template>
 
 <script setup>
-import { ref, watch, nextTick } from 'vue'
+import { ref, computed, watch, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { searchPosts } from '@/api/post'
 import { debounce, restoreListScroll } from '@/assets/js/utils'
@@ -93,6 +97,15 @@ const pagination = ref({
   page: 1,
   pageSize: 10,
   totalPages: 0,
+})
+
+// 读屏播报文案：只描述当前状态，不重复页面里已有的可见文本
+const statusText = computed(() => {
+  if (loading.value) return '正在搜索'
+  if (loadError.value) return '搜索失败，请稍后重试'
+  if (!keyword.value.trim()) return ''
+  if (!posts.value.length) return '未找到相关文章'
+  return `找到 ${total.value} 篇相关文章`
 })
 
 // 请求序号，用于丢弃过期的搜索响应（防竞态）

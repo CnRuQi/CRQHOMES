@@ -5,6 +5,8 @@ import App from './App.vue'
 import router from './router'
 
 // 全局样式
+// fonts.css 必须排在最前：@font-face 要在其它样式声明字体族之前就位
+import './assets/css/fonts.css'
 import './assets/css/variables.css'
 import './assets/css/reset.css'
 import './assets/css/main.css'

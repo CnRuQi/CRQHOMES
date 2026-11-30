@@ -24,11 +24,6 @@
             <router-link to="/admin/login">后台登录</router-link>
           </div>
         </nav>
-
-        <button v-magnetic="0.3" type="button" class="back-top" @click="scrollTop">
-          <span class="back-top-arrow" aria-hidden="true">↑</span>
-          <span class="sr-only">回到顶部</span>
-        </button>
       </div>
 
       <div class="footer-bottom">
@@ -60,11 +55,58 @@
       </div>
     </div>
   </footer>
+
+  <!--
+    回顶按钮 Teleport 到 body：页脚里的 [data-reveal] 祖先带着 transform/will-change，
+    会把 position: fixed 的包含块从视口换成那一层，按钮就会飘到页脚的位置上去。
+  -->
+  <Teleport to="body">
+    <button
+      v-magnetic="0.3"
+      type="button"
+      class="back-top"
+      :class="{ 'is-visible': showBackTop }"
+      @click="scrollTop"
+    >
+      <span class="back-top-arrow" aria-hidden="true">↑</span>
+      <span class="sr-only">回到顶部</span>
+    </button>
+  </Teleport>
 </template>
 
 <script setup>
+import { ref, onMounted, onUnmounted } from 'vue'
+
 const currentYear = new Date().getFullYear()
 const brandChars = '披花沐雪'.split('')
+
+// 回到顶部：滚过首屏后才浮出来。
+// 之前它固定在页脚流里，等于只有滚到底才够得着——那时人已经不需要它了。
+const showBackTop = ref(false)
+const SHOW_AFTER = 480
+let ticking = false
+
+function syncBackTop() {
+  showBackTop.value = window.scrollY > SHOW_AFTER
+}
+
+function onScroll() {
+  if (ticking) return
+  ticking = true
+  requestAnimationFrame(() => {
+    syncBackTop()
+    ticking = false
+  })
+}
+
+onMounted(() => {
+  window.addEventListener('scroll', onScroll, { passive: true })
+  syncBackTop()
+})
+
+onUnmounted(() => {
+  window.removeEventListener('scroll', onScroll)
+})
 
 function scrollTop() {
   window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -194,8 +236,13 @@ function scrollTop() {
   width: 100%;
 }
 
-/* 回顶：一枚安静的墨钮，磁性由 v-magnetic 提供 */
+/* 回顶：一枚安静的墨钮，磁性由 v-magnetic 提供。
+   固定在视口右下角，滚过首屏才出现；隐藏时用 visibility 一并移出可聚焦序列 */
 .back-top {
+  position: fixed;
+  right: var(--space-6);
+  bottom: var(--space-6);
+  z-index: 40;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -207,11 +254,23 @@ function scrollTop() {
   border-radius: var(--radius-full);
   color: var(--text-secondary);
   cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(0.5rem);
   transition:
+    opacity var(--dur-normal) var(--ease-standard),
+    transform var(--dur-normal) var(--ease-standard),
+    visibility var(--dur-normal) var(--ease-standard),
     color var(--dur-normal) var(--ease-standard),
     border-color var(--dur-normal) var(--ease-standard),
     background-color var(--dur-normal) var(--ease-standard),
     box-shadow var(--dur-normal) var(--ease-standard);
+}
+
+.back-top.is-visible {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
 }
 
 .back-top:hover {
@@ -283,7 +342,8 @@ function scrollTop() {
 
 .copyright {
   color: var(--text-muted);
-  font-size: var(--fs-2xs);
+  /* 版权行是全站最小的一行字：不再压到 12px 以下 */
+  font-size: var(--fs-xs);
   letter-spacing: var(--tracking-wide);
 }
 

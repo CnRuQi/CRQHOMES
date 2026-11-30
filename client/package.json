@@ -21,7 +21,6 @@
   "license": "MIT",
   "dependencies": {
     "@unhead/vue": "^2.1.17",
-    "aos": "^2.3.4",
     "axios": "^1.18.0",
     "dayjs": "^1.11.13",
     "dompurify": "^3.4.16",

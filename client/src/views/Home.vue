@@ -385,6 +385,14 @@ watch(
   transform: none;
 }
 
+/* 触屏没有 hover：箭头常显，否则这个 CTA 永远只有一根短线加四个字 */
+@media (hover: none) {
+  .hero-cue::after {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 /* ---------- 分类页题头 ---------- */
 .category-head {
   padding-bottom: var(--space-8);

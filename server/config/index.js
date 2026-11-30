@@ -23,6 +23,35 @@ function parseTrustProxy(value) {
   return entries
 }
 
+// CSP 的图片白名单：内容模型允许外链封面，但允许到什么范围必须显式声明，
+// 不能为了省事用 https: 通配——那等于把图片这一路完全放开。
+function parseCspImgOrigins(value) {
+  const entries = String(value || '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+
+  return [
+    ...new Set(
+      entries.map((entry) => {
+        let parsed
+        try {
+          parsed = new URL(entry)
+        } catch (_error) {
+          throw new Error(`CSP_IMG_ORIGINS 包含无效的 URL: ${entry}`)
+        }
+        if (!['http:', 'https:'].includes(parsed.protocol)) {
+          throw new Error(`CSP_IMG_ORIGINS 只接受 http/https 源: ${entry}`)
+        }
+        if (parsed.username || parsed.password || parsed.search || parsed.hash) {
+          throw new Error(`CSP_IMG_ORIGINS 不能包含认证信息、查询串或锚点: ${entry}`)
+        }
+        return parsed.origin
+      })
+    ),
+  ]
+}
+
 function normalizeSiteUrl(value, env) {
   const raw = typeof value === 'string' ? value.trim() : ''
   if (!raw) {
@@ -108,6 +137,11 @@ function createConfig(environment = process.env) {
     },
     csrf: {
       allowedOrigins: [...new Set(csrfOrigins)],
+    },
+
+    // CSP 图片白名单：默认为空，即维持 'self' data: 的现状；要放行外链封面必须显式配置
+    csp: {
+      imgOrigins: parseCspImgOrigins(environment.CSP_IMG_ORIGINS),
     },
 
     // JWT 配置

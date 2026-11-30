@@ -4,13 +4,35 @@
       <h1 class="page-title">仪表盘</h1>
     </div>
 
-    <div class="stats-grid">
+    <div v-if="loadError" class="load-error" role="alert">
+      <span>{{ errorMessage }}</span>
+      <button
+        type="button"
+        class="btn btn-sm btn-secondary load-error-retry"
+        :disabled="loading"
+        @click="loadDashboard"
+      >
+        重试
+      </button>
+    </div>
+
+    <div v-if="loading" class="stats-grid" role="status" aria-busy="true">
+      <span class="sr-only">正在加载统计数据</span>
+      <div class="stat-card stat-card--lead glass-card">
+        <div class="skeleton-pulse stat-skeleton-value"></div>
+      </div>
+      <div v-for="i in 3" :key="i" class="stat-card glass-card">
+        <div class="skeleton-pulse stat-skeleton-value"></div>
+      </div>
+    </div>
+
+    <div v-else class="stats-grid">
       <div class="stat-card stat-card--lead glass-card" data-reveal="up">
         <div class="stat-icon">
           <Icon name="article" :size="28" />
         </div>
         <div class="stat-info">
-          <div class="stat-value">{{ totalPosts }}</div>
+          <div class="stat-value">{{ statsLoaded ? totalPosts : '--' }}</div>
           <div class="stat-label">文章总数</div>
         </div>
       </div>
@@ -20,7 +42,7 @@
           <Icon name="category" :size="24" />
         </div>
         <div class="stat-info">
-          <div class="stat-value">{{ totalCategories }}</div>
+          <div class="stat-value">{{ categoriesLoaded ? totalCategories : '--' }}</div>
           <div class="stat-label">分类数量</div>
         </div>
       </div>
@@ -30,7 +52,7 @@
           <Icon name="views" :size="24" />
         </div>
         <div class="stat-info">
-          <div class="stat-value">{{ totalViews }}</div>
+          <div class="stat-value">{{ statsLoaded ? totalViews : '--' }}</div>
           <div class="stat-label">总阅读量</div>
         </div>
       </div>
@@ -40,7 +62,7 @@
           <Icon name="pinyes" :size="24" />
         </div>
         <div class="stat-info">
-          <div class="stat-value">{{ topPosts }}</div>
+          <div class="stat-value">{{ statsLoaded ? topPosts : '--' }}</div>
           <div class="stat-label">置顶文章</div>
         </div>
       </div>
@@ -49,28 +71,38 @@
     <div class="content-grid">
       <div class="recent-posts glass-card" data-reveal="up">
         <h2 class="section-title">最近文章</h2>
-        <div class="posts-list">
-          <div v-for="post in recentPosts" :key="post.id" class="post-item">
-            <div class="post-info">
-              <router-link :to="`/admin/posts/${post.id}/edit`" class="post-title">
-                {{ post.title }}
-              </router-link>
-              <span class="post-date">{{ formatDate(post.published_at || post.created_at) }}</span>
-            </div>
-            <div class="post-status">
-              <span :class="['status-tag', post.status ? 'published' : 'draft']">
-                {{ post.status ? '已发布' : '草稿' }}
-              </span>
+        <div v-if="loading" class="posts-skeleton">
+          <div v-for="i in 3" :key="i" class="skeleton-pulse post-skeleton-row"></div>
+        </div>
+        <div v-else-if="postsFailed" class="empty-state">
+          <p>最近文章加载失败</p>
+        </div>
+        <template v-else>
+          <div class="posts-list">
+            <div v-for="post in recentPosts" :key="post.id" class="post-item">
+              <div class="post-info">
+                <router-link :to="`/admin/posts/${post.id}/edit`" class="post-title">
+                  {{ post.title }}
+                </router-link>
+                <span class="post-date">{{
+                  formatDate(post.published_at || post.created_at)
+                }}</span>
+              </div>
+              <div class="post-status">
+                <span :class="['status-tag', post.status ? 'published' : 'draft']">
+                  {{ post.status ? '已发布' : '草稿' }}
+                </span>
+              </div>
             </div>
           </div>
-        </div>
 
-        <div v-if="!recentPosts.length" class="empty-state">
-          <p>暂无文章</p>
-          <router-link to="/admin/posts/create" class="btn btn-primary btn-sm mt-md">
-            写文章
-          </router-link>
-        </div>
+          <div v-if="!recentPosts.length" class="empty-state">
+            <p>暂无文章</p>
+            <router-link to="/admin/posts/create" class="btn btn-primary btn-sm mt-md">
+              写文章
+            </router-link>
+          </div>
+        </template>
       </div>
 
       <div class="quick-actions glass-card" data-reveal="up">
@@ -99,16 +131,22 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
-import { getStats } from '@/api/post'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { getStats, getAllPosts } from '@/api/post'
 import { getCategories } from '@/api/category'
-import { getAllPosts } from '@/api/post'
 import { formatDate } from '@/assets/js/utils'
 import { useToast } from '@/composables/useToast'
 import { useCountUp } from '@/composables/useCountUp'
 import Icon from '@/components/Icon.vue'
 
 const toast = useToast()
+
+const loading = ref(true)
+const loadError = ref(false)
+const errorMessage = ref('加载统计数据失败，请稍后重试')
+const statsLoaded = ref(false)
+const categoriesLoaded = ref(false)
+const postsFailed = ref(false)
 
 const stats = ref({
   totalPosts: 0,
@@ -118,6 +156,7 @@ const stats = ref({
 })
 
 const recentPosts = ref([])
+let unmounted = false
 
 // 统计数字计数滚动动画
 const totalPosts = useCountUp(computed(() => stats.value.totalPosts))
@@ -125,23 +164,61 @@ const totalCategories = useCountUp(computed(() => stats.value.totalCategories))
 const totalViews = useCountUp(computed(() => stats.value.totalViews))
 const topPosts = useCountUp(computed(() => stats.value.topPosts))
 
-onMounted(async () => {
-  try {
-    const [statsRes, postsRes, categoriesRes] = await Promise.all([
-      getStats(),
-      getAllPosts({ pageSize: 5, sort: 'recent' }),
-      getCategories(),
-    ])
+async function loadDashboard() {
+  loading.value = true
+  loadError.value = false
+  postsFailed.value = false
+  const [statsRes, postsRes, categoriesRes] = await Promise.allSettled([
+    getStats(),
+    getAllPosts({ pageSize: 5, sort: 'recent' }),
+    getCategories(),
+  ])
+  if (unmounted) return
 
-    stats.value.totalPosts = statsRes.data.totalPosts
-    stats.value.totalViews = statsRes.data.totalViews
-    stats.value.topPosts = statsRes.data.topPosts
-    recentPosts.value = postsRes.data.list
-    stats.value.totalCategories = categoriesRes.data.categories.length
-  } catch (error) {
-    console.error('获取统计数据失败:', error)
-    toast.error('加载统计数据失败')
+  let failedCount = 0
+  if (statsRes.status === 'fulfilled') {
+    statsLoaded.value = true
+    stats.value.totalPosts = statsRes.value.data.totalPosts
+    stats.value.totalViews = statsRes.value.data.totalViews
+    stats.value.topPosts = statsRes.value.data.topPosts
+  } else {
+    statsLoaded.value = false
+    failedCount++
+    console.error('获取文章统计失败:', statsRes.reason)
   }
+
+  if (postsRes.status === 'fulfilled') {
+    recentPosts.value = postsRes.value.data.list
+  } else {
+    postsFailed.value = true
+    failedCount++
+    console.error('获取最近文章失败:', postsRes.reason)
+  }
+
+  if (categoriesRes.status === 'fulfilled') {
+    categoriesLoaded.value = true
+    stats.value.totalCategories = categoriesRes.value.data.categories.length
+  } else {
+    categoriesLoaded.value = false
+    failedCount++
+    console.error('获取分类统计失败:', categoriesRes.reason)
+  }
+
+  if (failedCount > 0) {
+    loadError.value = true
+    errorMessage.value =
+      failedCount === 3 ? '统计数据加载失败，请稍后重试' : '部分统计数据加载失败，请重试'
+    toast.error(failedCount === 3 ? '加载统计数据失败' : '部分统计数据加载失败')
+  }
+  loading.value = false
+}
+
+onMounted(() => {
+  loadDashboard()
+})
+
+onUnmounted(() => {
+  unmounted = true
 })
 </script>
 
@@ -291,6 +368,21 @@ onMounted(async () => {
 
 .post-status {
   flex: 0 0 auto;
+}
+
+.stat-skeleton-value {
+  width: 6rem;
+  height: 2.5rem;
+}
+
+.posts-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.post-skeleton-row {
+  height: 2.5rem;
 }
 
 .empty-state {

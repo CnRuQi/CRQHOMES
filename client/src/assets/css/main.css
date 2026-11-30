@@ -591,6 +591,7 @@ a.tag:hover,
    让 role="alert" 在视觉上也真的被强调 */
 .load-error {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
   margin-bottom: var(--space-6);
@@ -602,6 +603,10 @@ a.tag:hover,
   color: var(--color-danger);
   font-size: var(--fs-caption);
   line-height: var(--leading-normal);
+}
+
+.load-error-retry {
+  margin-left: auto;
 }
 
 .load-error::before {
@@ -1088,6 +1093,10 @@ a.tag:hover,
   .card-cover,
   .empty-icon,
   .read-progress,
+  .back-top,
+  .snowfall-layer,
+  .ink-cursor,
+  .post-neighbors,
   .loading {
     display: none !important;
   }

@@ -1,5 +1,5 @@
 <template>
-  <div v-if="pagination.totalPages > 1" class="pagination">
+  <nav v-if="pagination.totalPages > 1" class="pagination" aria-label="分页导航">
     <button
       type="button"
       class="pagination-btn pagination-nav"
@@ -29,7 +29,7 @@
     >
       下一页
     </button>
-  </div>
+  </nav>
 </template>
 
 <script setup>
@@ -65,8 +65,8 @@ function changePage(page) {
 }
 
 .pagination-btn {
-  min-width: 2.5rem;
-  min-height: 2.5rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
   padding: var(--space-2) var(--space-3);
   background: var(--bg-elevated);
   border: 1px solid var(--border-color);

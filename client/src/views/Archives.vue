@@ -20,7 +20,16 @@
         </div>
 
         <template v-else>
-          <p v-if="loadError" class="load-error" role="alert">归档加载失败，请稍后重试</p>
+          <div v-if="loadError" class="load-error" role="alert">
+            <span>归档加载失败，请稍后重试</span>
+            <button
+              type="button"
+              class="btn btn-sm btn-secondary load-error-retry"
+              @click="fetchArchives"
+            >
+              重试
+            </button>
+          </div>
 
           <template v-else>
             <div v-if="archives.length" class="archives-list">
@@ -93,7 +102,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getArchives } from '@/api/post'
 import { formatDate, restoreListScroll } from '@/assets/js/utils'
@@ -111,6 +120,9 @@ const pagination = ref({ total: 0, page: 1, pageSize: archivePageSize, totalPage
 
 const initialPage = Number(route.query.page)
 const page = ref(Number.isSafeInteger(initialPage) && initialPage > 0 ? initialPage : 1)
+let fetchSeq = 0
+let activeController = null
+let unmounted = false
 
 // 接口按「年-月」分桶返回，这里再按年聚合一层，
 // 让年份成为可吸附的索引列，月份成为其下的次级标目。
@@ -129,19 +141,25 @@ const groupedByYear = computed(() => {
   return groups
 })
 
-const postCount = computed(() =>
-  archives.value.reduce((sum, archive) => sum + (archive.posts?.length || 0), 0)
-)
+// 使用后端返回的总篇数，避免多页归档时误把当前页条数显示为「全站共 X 篇」
+const postCount = computed(() => pagination.value.total || 0)
 
 function pad2(value) {
   return String(value).padStart(2, '0')
 }
 
 async function fetchArchives() {
+  const seq = ++fetchSeq
+  activeController?.abort()
+  activeController = new AbortController()
   loading.value = true
   loadError.value = false
   try {
-    const res = await getArchives({ page: page.value, pageSize: archivePageSize })
+    const res = await getArchives(
+      { page: page.value, pageSize: archivePageSize },
+      { signal: activeController.signal }
+    )
+    if (unmounted || seq !== fetchSeq) return
     archives.value = res.data.archives
     pagination.value = res.data.pagination
 
@@ -151,11 +169,14 @@ async function fetchArchives() {
       return
     }
   } catch (error) {
+    if (unmounted || seq !== fetchSeq || error?.canceled) return
     console.error('获取归档失败:', error)
     loadError.value = true
     toast.error('加载归档失败')
   } finally {
-    loading.value = false
+    if (!unmounted && seq === fetchSeq) {
+      loading.value = false
+    }
   }
 }
 
@@ -173,11 +194,31 @@ async function goToPage(nextPage) {
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
+// 浏览器前进/后退切换归档页码时同步拉取（与 Home / Search 保持一致）
+watch(
+  () => route.query.page,
+  (raw) => {
+    const parsed = Number(raw)
+    const target = Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 1
+    if (target !== page.value) {
+      page.value = target
+      fetchArchives()
+    }
+  }
+)
+
 onMounted(async () => {
   await fetchArchives()
+  if (unmounted) return
   // 数据渲染完成后精确恢复滚动位置
   await nextTick()
   restoreListScroll(route.fullPath)
+})
+
+onUnmounted(() => {
+  unmounted = true
+  fetchSeq++
+  activeController?.abort()
 })
 </script>
 

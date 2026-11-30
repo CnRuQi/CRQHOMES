@@ -56,9 +56,16 @@ function errorHandler(err, req, res, _next) {
     message = '服务器内部错误'
   }
 
-  // 开发环境输出错误堆栈
-  if (config.env === 'development') {
-    console.error('Error:', err)
+  // 服务端日志：开发环境打印全量错误，生产环境至少记录 5xx 堆栈以便排障
+  if (config.env === 'development' || (statusCode >= 500 && config.env !== 'test')) {
+    console.error('[ServerError]', {
+      method: req?.method,
+      url: req?.originalUrl,
+      statusCode,
+      code: err.code,
+      message: err.message,
+      stack: err.stack,
+    })
   }
 
   res.status(statusCode).json({

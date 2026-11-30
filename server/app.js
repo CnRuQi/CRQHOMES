@@ -45,9 +45,10 @@ app.use('/api', (req, res, next) => {
 app.use(cors(config.cors))
 app.use('/api', csrfProtection)
 
-// 解析请求体
-app.use(express.json({ limit: '10mb' }))
-app.use(express.urlencoded({ extended: true, limit: '10mb' }))
+// 解析请求体：文章接口允许较大 Markdown 正文（5MB），其余接口收紧至 256KB 防大包滥用
+app.use('/api/posts', express.json({ limit: '5mb' }))
+app.use(express.json({ limit: '256kb' }))
+app.use(express.urlencoded({ extended: true, limit: '256kb' }))
 
 // 静态文件
 app.use(

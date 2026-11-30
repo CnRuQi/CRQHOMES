@@ -1,6 +1,7 @@
 const { getDb } = require('../db')
 const { AppError } = require('../middleware/error')
 const { success } = require('../utils/helpers')
+const { invalidateSitemapCache } = require('./sitemapController')
 
 function assertOptionalString(value, field) {
   if (value !== undefined && typeof value !== 'string') {
@@ -8,7 +9,7 @@ function assertOptionalString(value, field) {
   }
 }
 
-// 获取所有分类（前台）
+// 获取所有分类（前台与后台共用：post_count 保持已发布文章数，同时附带草稿与总数供后台展示）
 function getCategories(req, res, next) {
   try {
     const db = getDb()
@@ -18,9 +19,11 @@ function getCategories(req, res, next) {
         `
       SELECT 
         c.id, c.name, c.slug, c.description, c.sort,
-        COUNT(p.id) as post_count
+        SUM(CASE WHEN p.status = 1 THEN 1 ELSE 0 END) as post_count,
+        SUM(CASE WHEN p.status = 0 THEN 1 ELSE 0 END) as draft_count,
+        COUNT(p.id) as total_post_count
       FROM categories c
-      LEFT JOIN posts p ON p.category_id = c.id AND p.status = 1
+      LEFT JOIN posts p ON p.category_id = c.id
       GROUP BY c.id
       ORDER BY c.sort ASC, c.created_at ASC
     `
@@ -59,6 +62,7 @@ function createCategory(req, res, next) {
       .run(name, slug, description ?? '', sort ?? 0)
 
     const category = db.prepare('SELECT * FROM categories WHERE id = ?').get(result.lastInsertRowid)
+    invalidateSitemapCache()
 
     success(res, { category }, '分类创建成功')
   } catch (error) {
@@ -109,6 +113,7 @@ function updateCategory(req, res, next) {
     ).run(name, newSlug, newDescription ?? '', newSort ?? 0, id)
 
     const category = db.prepare('SELECT * FROM categories WHERE id = ?').get(id)
+    invalidateSitemapCache()
 
     success(res, { category }, '分类更新成功')
   } catch (error) {
@@ -139,6 +144,7 @@ function deleteCategory(req, res, next) {
     }
 
     db.prepare('DELETE FROM categories WHERE id = ?').run(id)
+    invalidateSitemapCache()
 
     success(res, null, '分类删除成功')
   } catch (error) {

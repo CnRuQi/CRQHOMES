@@ -47,7 +47,16 @@
           </div>
 
           <template v-else>
-            <p v-if="loadError" class="load-error" role="alert">文章加载失败，请稍后重试</p>
+            <div v-if="loadError" class="load-error" role="alert">
+              <span>文章加载失败，请稍后重试</span>
+              <button
+                type="button"
+                class="btn btn-sm btn-secondary load-error-retry"
+                @click="fetchPosts(requestedPage || 1)"
+              >
+                重试
+              </button>
+            </div>
 
             <template v-else>
               <div v-if="posts.length" class="posts-grid grid-auto">
@@ -67,11 +76,10 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { usePostStore } from '@/stores/post'
 import { useToast } from '@/composables/useToast'
-import { getCategories } from '@/api/category'
 import { restoreListScroll } from '@/assets/js/utils'
 import PostCard from '@/components/PostCard.vue'
 import SkeletonCard from '@/components/SkeletonCard.vue'
@@ -86,7 +94,6 @@ const toast = useToast()
 const loading = ref(false)
 const loadError = ref(false)
 const posts = ref([])
-const categoryName = ref('')
 const pagination = ref({
   total: 0,
   page: 1,
@@ -94,14 +101,25 @@ const pagination = ref({
   totalPages: 0,
 })
 
-const categoryLabel = computed(() => categoryName.value || route.params.slug || '分类')
+// 直接复用 Pinia Store 里的分类列表（由 Navbar 发起并去重），避免分类页重复请求 /api/categories
+const categoryLabel = computed(() => {
+  const slug = route.params.slug
+  if (!slug) return '分类'
+  const list = Array.isArray(postStore.categories) ? postStore.categories : []
+  const hit = list.find(
+    (item) => item && (item.slug === slug || String(item.id) === slug || item.name === slug)
+  )
+  return hit?.name || slug
+})
 
 // 站名逐字入场：拆成单字 span，延迟由 --char-i 决定（样式层换算）
 const heroChars = '披花沐雪'.split('')
 
-// 请求序号：连续翻页时丢弃过期响应，避免内容与 URL 页码脱节
+// 请求序号与 AbortController：连续翻页或组件卸载时中止并丢弃过期响应
 let fetchSeq = 0
 let requestedPage = 0
+let activeController = null
+let unmounted = false
 
 async function fetchPosts(page = 1) {
   // 越界页码 clamp 到有效范围（如直接访问 ?page=999）
@@ -109,6 +127,8 @@ async function fetchPosts(page = 1) {
   if (totalPages > 0) page = Math.min(Math.max(1, page), totalPages)
   const seq = ++fetchSeq
   requestedPage = page
+  activeController?.abort()
+  activeController = new AbortController()
   loading.value = true
   loadError.value = false
   try {
@@ -116,33 +136,17 @@ async function fetchPosts(page = 1) {
     if (route.params.slug) {
       params.category = route.params.slug
     }
-    await postStore.fetchPosts(params)
-    if (seq !== fetchSeq) return
+    await postStore.fetchPosts(params, { signal: activeController.signal })
+    if (unmounted || seq !== fetchSeq) return
     posts.value = postStore.posts
     pagination.value = postStore.pagination
   } catch (error) {
+    if (unmounted || seq !== fetchSeq || error?.canceled) return
     console.error('获取文章列表失败:', error)
-    if (seq !== fetchSeq) return
     loadError.value = true
     toast.error('加载文章失败，请稍后重试')
   } finally {
-    if (seq === fetchSeq) loading.value = false
-  }
-}
-
-// 分类名只是题头的装饰性补充：取不到就退化为显示 slug，绝不影响列表本身
-async function resolveCategoryName() {
-  const slug = route.params.slug
-  if (!slug) return
-  try {
-    const res = await getCategories()
-    const list = res?.data?.categories || []
-    const hit = list.find(
-      (item) => item && (item.slug === slug || String(item.id) === slug || item.name === slug)
-    )
-    if (hit) categoryName.value = hit.name
-  } catch {
-    /* 分类名缺失不影响列表 */
+    if (!unmounted && seq === fetchSeq) loading.value = false
   }
 }
 
@@ -160,13 +164,22 @@ function changePage(page) {
 }
 
 onMounted(async () => {
-  resolveCategoryName()
+  if (route.params.slug && typeof postStore.fetchCategories === 'function') {
+    postStore.fetchCategories()
+  }
   // 初始页码从 URL 读取（返回列表时恢复原页码内容）
   const initPage = parseInt(route.query.page, 10) || 1
   await fetchPosts(initPage)
+  if (unmounted) return
   await nextTick()
   // 数据渲染完成后精确恢复滚动位置（修正骨架屏期间页面高度不足导致的错位）
   restoreListScroll(route.fullPath)
+})
+
+onUnmounted(() => {
+  unmounted = true
+  fetchSeq++
+  activeController?.abort()
 })
 
 // 浏览器前进/后退翻页时同步（changePage 已先更新 requestedPage，不会重复请求）

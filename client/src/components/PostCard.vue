@@ -11,7 +11,7 @@
           @load="imageLoaded = true"
           @error="handleImageError"
         />
-        <span class="cover-pending-icon" aria-hidden="true">✦</span>
+        <span v-if="!imageLoaded" class="cover-pending-icon" aria-hidden="true">✦</span>
         <div class="cover-overlay"></div>
       </div>
       <!--
@@ -105,6 +105,7 @@ watch(
   () => props.post.cover_image,
   () => {
     imageFailed.value = false
+    imageLoaded.value = false
   }
 )
 </script>

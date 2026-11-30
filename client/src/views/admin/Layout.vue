@@ -5,6 +5,7 @@
 
     <!-- 侧边栏 -->
     <aside
+      id="admin-sidebar"
       class="sidebar glass-sidebar"
       :class="{ collapsed: isCollapsed, 'mobile-open': isMobileOpen }"
     >
@@ -15,7 +16,7 @@
         </router-link>
       </div>
 
-      <nav class="sidebar-menu">
+      <nav class="sidebar-menu" aria-label="后台导航">
         <router-link
           to="/admin"
           class="menu-item"
@@ -28,7 +29,7 @@
         <router-link
           to="/admin/posts"
           class="menu-item"
-          active-class="active"
+          :class="{ active: isPostsNavActive }"
           @click="closeMobileSidebar"
         >
           <Icon name="article" :size="20" />
@@ -37,7 +38,7 @@
         <router-link
           to="/admin/posts/create"
           class="menu-item"
-          active-class="active"
+          exact-active-class="active"
           @click="closeMobileSidebar"
         >
           <Icon name="edit" :size="20" />
@@ -75,7 +76,9 @@
             ref="collapseBtnRef"
             type="button"
             class="collapse-btn"
-            :aria-label="isCollapsed ? '展开侧边栏' : '收起侧边栏'"
+            :aria-label="sidebarToggleLabel"
+            :aria-expanded="isMobileView ? isMobileOpen : !isCollapsed"
+            aria-controls="admin-sidebar"
             @click="toggleSidebar"
           >
             <span aria-hidden="true" :class="{ rotated: isCollapsed }"></span>
@@ -86,6 +89,15 @@
         </div>
 
         <div class="topbar-right">
+          <button
+            type="button"
+            class="theme-btn"
+            :title="isDark ? '切换到亮色模式' : '切换到暗色模式'"
+            :aria-label="isDark ? '切换到亮色模式' : '切换到暗色模式'"
+            @click="toggleTheme($event)"
+          >
+            <Icon :name="isDark ? 'sun' : 'moon'" :size="18" />
+          </button>
           <span class="user-info">
             <Icon name="user" :size="20" />
             <span class="user-name">{{
@@ -109,23 +121,46 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useTheme } from '@/composables/useTheme'
 import { setBodyScrollLock } from '@/assets/js/utils'
 import Icon from '@/components/Icon.vue'
 
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
+const { isDark, toggle: toggleTheme } = useTheme()
 
 const isCollapsed = ref(false)
 const isMobileOpen = ref(false)
+const isMobileView = ref(typeof window !== 'undefined' ? window.innerWidth <= 768 : false)
 const collapseBtnRef = ref(null)
 
 const currentPageTitle = computed(() => {
   return route.meta.title || '仪表盘'
 })
+
+// 仅在文章列表页或编辑页高亮「文章管理」，避免 /admin/posts/create 与「写文章」双高亮
+const isPostsNavActive = computed(
+  () => route.path === '/admin/posts' || /^\/admin\/posts\/\d+\/edit\/?$/.test(route.path)
+)
+
+const sidebarToggleLabel = computed(() => {
+  if (isMobileView.value) {
+    return isMobileOpen.value ? '关闭侧边栏' : '打开侧边栏'
+  }
+  return isCollapsed.value ? '展开侧边栏' : '收起侧边栏'
+})
+
+function handleResize() {
+  const mobile = window.innerWidth <= 768
+  isMobileView.value = mobile
+  if (!mobile && isMobileOpen.value) {
+    closeMobileSidebar()
+  }
+}
 
 function toggleSidebar() {
   if (window.innerWidth <= 768) {
@@ -148,16 +183,28 @@ function handleKeydown(event) {
   collapseBtnRef.value?.focus()
 }
 
+// 浏览器前进/后退切路由时自动关闭窄屏抽屉并释放滚动锁
+watch(
+  () => route.fullPath,
+  () => {
+    if (isMobileOpen.value) closeMobileSidebar()
+  }
+)
+
 async function handleLogout() {
   await authStore.logout()
   router.push('/admin/login')
 }
 
-onMounted(() => window.addEventListener('keydown', handleKeydown))
+onMounted(() => {
+  window.addEventListener('keydown', handleKeydown)
+  window.addEventListener('resize', handleResize, { passive: true })
+})
 
 // 卸载时释放滚动锁（如移动端菜单开着时被 401 踢出），防止残留 overflow:hidden 让登录页无法滚动
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeydown)
+  window.removeEventListener('resize', handleResize)
   setBodyScrollLock(false)
 })
 </script>
@@ -305,7 +352,7 @@ onUnmounted(() => {
 .topbar {
   position: sticky;
   top: 0;
-  z-index: 50;
+  z-index: var(--z-topbar);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -391,7 +438,25 @@ onUnmounted(() => {
 .topbar-right {
   display: flex;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-3);
+}
+
+.theme-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  transition:
+    background-color var(--dur-fast) var(--ease-standard),
+    color var(--dur-fast) var(--ease-standard);
+}
+
+.theme-btn:hover {
+  background: var(--tint-primary-weak);
+  color: var(--color-primary-dark);
 }
 
 .user-info {

@@ -38,7 +38,16 @@
         </div>
 
         <template v-else>
-          <p v-if="loadError" class="load-error" role="alert">搜索失败，请稍后重试</p>
+          <div v-if="loadError" class="load-error" role="alert">
+            <span>搜索失败，请稍后重试</span>
+            <button
+              type="button"
+              class="btn btn-sm btn-secondary load-error-retry"
+              @click="doSearch(requestedPage)"
+            >
+              重试
+            </button>
+          </div>
 
           <EmptyState
             v-else-if="keyword && !posts.length"
@@ -72,7 +81,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick } from 'vue'
+import { ref, computed, watch, nextTick, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { searchPosts } from '@/api/post'
 import { debounce, restoreListScroll } from '@/assets/js/utils'
@@ -108,14 +117,17 @@ const statusText = computed(() => {
   return `找到 ${total.value} 篇相关文章`
 })
 
-// 请求序号，用于丢弃过期的搜索响应（防竞态）
+// 请求序号与 AbortController：丢弃并中止过期请求，卸载后禁止继续改写目标路由 query
 let searchSeq = 0
-// 已请求的页码：浏览器前进/后退触发 watch 时区分「新翻页」与「本次翻页自己的 URL 回写」
 let requestedPage = 1
+let activeController = null
+let unmounted = false
+const mountedPath = route.path
 
 async function doSearch(page = 1, { restore = false } = {}) {
   requestedPage = page
   if (!keyword.value.trim()) {
+    activeController?.abort()
     posts.value = []
     total.value = 0
     loadError.value = false
@@ -124,19 +136,24 @@ async function doSearch(page = 1, { restore = false } = {}) {
   }
 
   const seq = ++searchSeq
+  activeController?.abort()
+  activeController = new AbortController()
   loading.value = true
   loadError.value = false
   posts.value = []
   total.value = 0
   pagination.value = { total: 0, page: 1, pageSize: 10, totalPages: 0 }
   try {
-    const res = await searchPosts({
-      keyword: keyword.value.trim(),
-      page,
-      pageSize: 10,
-    })
-    // 丢弃过期请求的响应
-    if (seq !== searchSeq) return
+    const res = await searchPosts(
+      {
+        keyword: keyword.value.trim(),
+        page,
+        pageSize: 10,
+      },
+      { signal: activeController.signal }
+    )
+    // 丢弃过期或组件已卸载的响应，避免污染新页面 URL
+    if (unmounted || seq !== searchSeq || route.path !== mountedPath) return
 
     posts.value = res.data.list
     total.value = res.data.pagination.total
@@ -150,17 +167,17 @@ async function doSearch(page = 1, { restore = false } = {}) {
     await router.replace({ query })
 
     // 仅「从文章详情返回」的初始加载才精确恢复滚动位置（输入搜索不触发恢复）
-    if (restore) {
+    if (restore && !unmounted) {
       await nextTick()
       restoreListScroll(route.fullPath)
     }
   } catch (error) {
-    if (seq !== searchSeq) return
+    if (unmounted || seq !== searchSeq || error?.canceled) return
     console.error('搜索失败:', error)
     loadError.value = true
     toast.error('搜索失败')
   } finally {
-    if (seq === searchSeq) {
+    if (!unmounted && seq === searchSeq) {
       loading.value = false
     }
   }
@@ -172,11 +189,13 @@ const debouncedSearch = debounce(() => {
 
 function handleSearchInput() {
   searchSeq++
+  activeController?.abort()
   loadError.value = false
   posts.value = []
   total.value = 0
   pagination.value = { total: 0, page: 1, pageSize: 10, totalPages: 0 }
   if (!keyword.value.trim()) {
+    debouncedSearch.cancel()
     loading.value = false
     return
   }
@@ -185,12 +204,15 @@ function handleSearchInput() {
 }
 
 function changePage(page) {
+  debouncedSearch.cancel()
   doSearch(page)
   window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
 function clearSearch() {
-  // 使在途请求过期，避免清除后旧响应把结果回填
+  // 取消防抖并中止在途请求，避免清除后旧响应把结果回填
+  debouncedSearch.cancel()
+  activeController?.abort()
   searchSeq++
   keyword.value = ''
   posts.value = []
@@ -211,14 +233,17 @@ if (keyword.value) {
 watch(
   () => [route.query.q, route.query.page],
   ([q, page]) => {
+    if (unmounted || route.path !== mountedPath) return
     const newKeyword = typeof q === 'string' ? q : ''
     const targetPage = parseInt(page, 10) || 1
 
     if (newKeyword !== keyword.value) {
+      debouncedSearch.cancel()
       keyword.value = newKeyword
       if (newKeyword) {
         doSearch(targetPage)
       } else {
+        activeController?.abort()
         searchSeq++
         posts.value = []
         total.value = 0
@@ -231,10 +256,18 @@ watch(
 
     // 关键词未变、仅页码变化（前进/后退翻页）；changePage 的 URL 回写走不到这里
     if (newKeyword && targetPage !== requestedPage) {
+      debouncedSearch.cancel()
       doSearch(targetPage)
     }
   }
 )
+
+onUnmounted(() => {
+  unmounted = true
+  searchSeq++
+  debouncedSearch.cancel()
+  activeController?.abort()
+})
 </script>
 
 <style scoped>
@@ -309,6 +342,7 @@ watch(
 }
 
 .clear-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -321,6 +355,13 @@ watch(
   transition:
     color var(--dur-fast) var(--ease-standard),
     background-color var(--dur-fast) var(--ease-standard);
+}
+
+/* 补足 44×44px 触控热区，视觉尺寸保持紧凑 */
+.clear-btn::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
 }
 
 .clear-btn:hover {

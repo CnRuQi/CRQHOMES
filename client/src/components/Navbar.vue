@@ -32,7 +32,7 @@
           归档
         </router-link>
         <router-link
-          to="/admin/login"
+          to="/admin"
           class="nav-link admin-link"
           :style="linkStyle(postStore.categories.length + 2)"
           @click="closeMenu"

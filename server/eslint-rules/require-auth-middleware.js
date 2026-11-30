@@ -33,13 +33,13 @@ module.exports = {
 
     return {
       CallExpression(node) {
-        // 检测 router.post(), router.put(), router.delete()
+        // 检测 router.post(), router.put(), router.patch(), router.delete()
         if (
           node.callee.type === 'MemberExpression' &&
           node.callee.object.type === 'Identifier' &&
           node.callee.object.name === 'router' &&
           node.callee.property.type === 'Identifier' &&
-          ['post', 'put', 'delete'].includes(node.callee.property.name)
+          ['post', 'put', 'patch', 'delete'].includes(node.callee.property.name)
         ) {
           const method = node.callee.property.name
           const args = node.arguments

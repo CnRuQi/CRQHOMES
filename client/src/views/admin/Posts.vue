@@ -13,11 +13,22 @@
           v-model="filters.status"
           class="form-select"
           aria-label="按状态筛选"
-          @change="fetchPosts()"
+          @change="handleFilterChange"
         >
           <option value="">全部状态</option>
           <option value="1">已发布</option>
           <option value="0">草稿</option>
+        </select>
+        <select
+          v-model="filters.category"
+          class="form-select"
+          aria-label="按分类筛选"
+          @change="handleFilterChange"
+        >
+          <option value="">全部分类</option>
+          <option v-for="cat in categories" :key="cat.id" :value="cat.slug">
+            {{ cat.name }}
+          </option>
         </select>
         <input
           v-model="filters.keyword"
@@ -30,11 +41,16 @@
       </div>
     </div>
 
-    <div v-if="loading" class="loading">
+    <div v-if="loading" class="loading" role="status" aria-label="加载中">
       <div class="spinner"></div>
     </div>
 
-    <p v-else-if="loadError" class="load-error" role="alert">文章列表加载失败，请稍后重试</p>
+    <div v-else-if="loadError" class="load-error" role="alert">
+      <span>文章列表加载失败，请稍后重试</span>
+      <button type="button" class="btn btn-sm btn-secondary load-error-retry" @click="fetchPosts">
+        重试
+      </button>
+    </div>
 
     <div v-else class="posts-table">
       <table>
@@ -96,6 +112,7 @@
                   type="button"
                   class="top-btn"
                   :class="{ active: post.is_top }"
+                  :disabled="pendingIds.has(post.id)"
                   :aria-label="post.is_top ? `取消置顶：${post.title}` : `置顶：${post.title}`"
                   :aria-pressed="Boolean(post.is_top)"
                   @click="handleToggleTop(post)"
@@ -113,7 +130,12 @@
                   >
                     编辑
                   </router-link>
-                  <button type="button" class="btn btn-sm btn-danger" @click="handleDelete(post)">
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-danger"
+                    :disabled="pendingIds.has(post.id)"
+                    @click="handleDelete(post)"
+                  >
                     删除
                   </button>
                 </div>
@@ -131,21 +153,27 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { getAllPosts, deletePost, toggleTop, updateSortOrder } from '@/api/post'
+import { getCategories } from '@/api/category'
 import { formatDate, debounce } from '@/assets/js/utils'
 import { useToast } from '@/composables/useToast'
 import Icon from '@/components/Icon.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import draggable from 'vuedraggable'
 
+const route = useRoute()
 const toast = useToast()
 const loading = ref(false)
 const loadError = ref(false)
 const posts = ref([])
+const categories = ref([])
+const pendingIds = ref(new Set())
 
 const filters = ref({
   status: '',
+  category: typeof route?.query?.category === 'string' ? route.query.category : '',
   keyword: '',
 })
 
@@ -153,16 +181,38 @@ const debouncedFetch = debounce(() => {
   fetchPosts()
 }, 300)
 
-// 请求序号：丢弃过期响应（快速输入/切换筛选时先发的慢响应不覆盖后发结果）
+// 请求序号与 AbortController：快速筛选/卸载时中止过期请求
 let fetchSeq = 0
+let activeController = null
+let unmounted = false
 
 // 筛选状态下禁用拖拽排序
-const hasFilter = computed(() => filters.value.status !== '' || filters.value.keyword !== '')
+const hasFilter = computed(
+  () => filters.value.status !== '' || filters.value.category !== '' || filters.value.keyword !== ''
+)
 const sortSaving = ref(false)
 let sortQueued = false
 
+function handleFilterChange() {
+  debouncedFetch.cancel()
+  fetchPosts()
+}
+
+async function fetchCategories() {
+  try {
+    const res = await getCategories()
+    if (!unmounted) {
+      categories.value = res?.data?.categories || []
+    }
+  } catch (error) {
+    console.error('获取分类列表失败:', error)
+  }
+}
+
 async function fetchPosts() {
   const seq = ++fetchSeq
+  activeController?.abort()
+  activeController = new AbortController()
   loading.value = true
   loadError.value = false
   try {
@@ -171,20 +221,22 @@ async function fetchPosts() {
       pageSize: 0,
       ...filters.value,
     }
-    const res = await getAllPosts(params)
-    if (seq !== fetchSeq) return
+    const res = await getAllPosts(params, { signal: activeController.signal })
+    if (unmounted || seq !== fetchSeq) return
     posts.value = res.data.list
   } catch (error) {
+    if (unmounted || seq !== fetchSeq || error?.canceled) return
     console.error('获取文章列表失败:', error)
-    if (seq !== fetchSeq) return
     loadError.value = true
     toast.error('加载文章失败')
   } finally {
-    if (seq === fetchSeq) loading.value = false
+    if (!unmounted && seq === fetchSeq) loading.value = false
   }
 }
 
 async function handleToggleTop(post) {
+  if (pendingIds.value.has(post.id)) return
+  pendingIds.value = new Set(pendingIds.value).add(post.id)
   try {
     // 以服务端返回值为准，避免本地翻转与服务端规范化逻辑漂移
     const res = await toggleTop(post.id)
@@ -196,14 +248,20 @@ async function handleToggleTop(post) {
   } catch (error) {
     console.error('切换置顶失败:', error)
     toast.error('切换置顶失败')
+  } finally {
+    const next = new Set(pendingIds.value)
+    next.delete(post.id)
+    pendingIds.value = next
   }
 }
 
 async function handleDelete(post) {
+  if (pendingIds.value.has(post.id)) return
   if (!confirm(`确定删除文章 "${post.title}" 吗？`)) {
     return
   }
 
+  pendingIds.value = new Set(pendingIds.value).add(post.id)
   try {
     await deletePost(post.id)
     await fetchPosts()
@@ -211,6 +269,10 @@ async function handleDelete(post) {
   } catch (error) {
     console.error('删除失败:', error)
     toast.error('删除失败')
+  } finally {
+    const next = new Set(pendingIds.value)
+    next.delete(post.id)
+    pendingIds.value = next
   }
 }
 
@@ -301,7 +363,15 @@ async function handleDragEnd() {
 }
 
 onMounted(() => {
+  fetchCategories()
   fetchPosts()
+})
+
+onUnmounted(() => {
+  unmounted = true
+  fetchSeq++
+  debouncedFetch.cancel()
+  activeController?.abort()
 })
 </script>
 
@@ -415,11 +485,12 @@ tbody tr:hover td {
 
 /* ---------- 行内操作 ---------- */
 .top-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2rem;
-  height: 2rem;
+  width: 2.25rem;
+  height: 2.25rem;
   border-radius: var(--radius-sm);
   color: var(--text-disabled);
   opacity: 0.55;
@@ -427,6 +498,13 @@ tbody tr:hover td {
     opacity var(--dur-fast) var(--ease-standard),
     background-color var(--dur-fast) var(--ease-standard),
     color var(--dur-fast) var(--ease-standard);
+}
+
+.top-btn::before,
+.drag-handle::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
 }
 
 .top-btn:hover {
@@ -452,11 +530,12 @@ tbody tr:hover td {
 }
 
 .drag-handle {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 2rem;
-  min-height: 2rem;
+  width: 2.25rem;
+  min-height: 2.25rem;
   padding: var(--space-1);
   background: transparent;
   border: 1px solid transparent;

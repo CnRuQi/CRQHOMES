@@ -263,10 +263,14 @@
 
   --z-base: 0;
   --z-raised: 10;
+  --z-floating: 40;
+  --z-topbar: 50;
   --z-sticky: 100;
   --z-header: 200;
   --z-overlay: 300;
   --z-modal: 400;
+  --z-atmosphere: 9990;
+  --z-cursor: 9999;
   --z-toast: 10000;
 
   /* 毛玻璃：移动端不启用（性能与可读性都更差） */

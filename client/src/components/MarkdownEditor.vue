@@ -2,6 +2,7 @@
   <div ref="editorRoot" class="markdown-editor">
     <MdEditorV3
       v-model="content"
+      :theme="isDark ? 'dark' : 'light'"
       :preview="true"
       :html-preview="false"
       :sanitize="sanitizeHtml"
@@ -17,9 +18,11 @@ import { MdEditor } from 'md-editor-v3'
 import 'md-editor-v3/lib/style.css'
 import DOMPurify from 'dompurify'
 import { uploadImage } from '@/api/upload'
+import { useTheme } from '@/composables/useTheme'
 import { useToast } from '@/composables/useToast'
 
 const MdEditorV3 = MdEditor
+const { isDark } = useTheme()
 const toast = useToast()
 const editorRoot = ref(null)
 
@@ -27,6 +30,10 @@ const props = defineProps({
   modelValue: {
     type: String,
     default: '',
+  },
+  onUpload: {
+    type: Function,
+    default: null,
   },
 })
 
@@ -43,12 +50,13 @@ const content = computed({
 })
 
 async function handleUploadImage(files, callback) {
+  const uploader = props.onUpload || uploadImage
   try {
     // 逐文件捕获错误，单文件失败不影响其他文件
     const results = await Promise.all(
       files.map(async (file) => {
         try {
-          const res = await uploadImage(file)
+          const res = await uploader(file)
           return res.data.url
         } catch (error) {
           console.error('图片上传失败:', error)

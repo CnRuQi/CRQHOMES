@@ -12,7 +12,16 @@
     </div>
 
     <template v-else>
-      <p v-if="loadError" class="load-error" role="alert">分类加载失败，请稍后重试</p>
+      <div v-if="loadError" class="load-error" role="alert">
+        <span>分类加载失败，请稍后重试</span>
+        <button
+          type="button"
+          class="btn btn-sm btn-secondary load-error-retry"
+          @click="fetchCategories"
+        >
+          重试
+        </button>
+      </div>
 
       <template v-else>
         <div class="categories-grid">
@@ -29,14 +38,40 @@
                 {{ category.description }}
               </p>
               <div class="category-meta">
-                <span class="post-count">{{ category.post_count || 0 }} 篇文章</span>
+                <span class="post-count">
+                  {{ category.post_count || 0 }} 篇已发布<template v-if="category.draft_count">
+                    · {{ category.draft_count }} 篇草稿
+                  </template>
+                </span>
               </div>
             </div>
             <div class="category-actions">
-              <button class="btn btn-sm btn-secondary" @click="editCategory(category, $event)">
+              <button
+                type="button"
+                class="btn btn-sm btn-secondary"
+                @click="editCategory(category, $event)"
+              >
                 编辑
               </button>
-              <button class="btn btn-sm btn-danger" @click="handleDelete(category)">删除</button>
+              <button
+                v-if="
+                  router &&
+                  (category.total_post_count || category.post_count || category.draft_count)
+                "
+                type="button"
+                class="btn btn-sm btn-ghost"
+                @click="viewCategoryPosts(category)"
+              >
+                查看文章
+              </button>
+              <button
+                type="button"
+                class="btn btn-sm btn-danger"
+                :disabled="deletingIds.has(category.id)"
+                @click="handleDelete(category)"
+              >
+                删除
+              </button>
             </div>
           </div>
         </div>
@@ -96,8 +131,11 @@
                   type="text"
                   class="form-input"
                   placeholder="用于URL，如：tech"
+                  pattern="[a-z0-9-]+"
+                  title="仅允许小写字母、数字和连字符"
                   required
                 />
+                <p class="form-hint">仅允许小写字母、数字和连字符（-）</p>
               </div>
 
               <div class="form-group">
@@ -145,16 +183,19 @@
 
 <script setup>
 import { ref, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import { useRouter } from 'vue-router'
 import { getCategories, createCategory, updateCategory, deleteCategory } from '@/api/category'
 import { setBodyScrollLock } from '@/assets/js/utils'
 import Icon from '@/components/Icon.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { useToast } from '@/composables/useToast'
 
+const router = useRouter()
 const toast = useToast()
 const loading = ref(false)
 const loadError = ref(false)
 const categories = ref([])
+const deletingIds = ref(new Set())
 const showModal = ref(false)
 const submitting = ref(false)
 const editingCategory = ref(null)
@@ -238,11 +279,17 @@ async function handleSubmit() {
   }
 }
 
+function viewCategoryPosts(category) {
+  router?.push({ path: '/admin/posts', query: { category: category.slug } })
+}
+
 async function handleDelete(category) {
+  if (deletingIds.value.has(category.id)) return
   if (!confirm(`确定删除分类 "${category.name}" 吗？如果该分类下有文章，需要先转移或删除文章。`)) {
     return
   }
 
+  deletingIds.value = new Set(deletingIds.value).add(category.id)
   try {
     await deleteCategory(category.id)
     await fetchCategories()
@@ -252,10 +299,14 @@ async function handleDelete(category) {
     // 优先读后端给的结构化字段；正则只作旧版本降级，避免把中文文案当成接口契约
     const count = error?.data?.postCount ?? String(msg).match(/该分类下还有 (\d+) 篇文章/)?.[1]
     if (count !== undefined && count !== null && count !== '') {
-      toast.warning(`该分类下还有 ${count} 篇文章，请先在「文章管理」搜索该分类并转移文章`)
+      toast.warning(`该分类下还有 ${count} 篇文章（含草稿），请先在「文章管理」按分类筛选并转移`)
     } else {
       toast.error('删除失败: ' + msg)
     }
+  } finally {
+    const next = new Set(deletingIds.value)
+    next.delete(category.id)
+    deletingIds.value = next
   }
 }
 
@@ -434,7 +485,7 @@ onUnmounted(() => {
   border-bottom: 1px solid var(--border-hairline);
 }
 
-.modal-header h3 {
+.modal-header h2 {
   color: var(--text-primary);
   font-family: var(--font-display);
   font-size: var(--fs-lg);
@@ -447,8 +498,8 @@ onUnmounted(() => {
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  min-width: 2rem;
-  min-height: 2rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
   border-radius: var(--radius-sm);
   color: var(--text-muted);
   font-size: var(--fs-lead);

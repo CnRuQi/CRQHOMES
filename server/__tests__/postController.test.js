@@ -15,6 +15,7 @@ let toggleTop
 let updatePost
 let createPost
 let getAllPosts
+let getPosts
 let getArchives
 let recordView
 let getPost
@@ -44,6 +45,7 @@ beforeAll(() => {
   updatePost = controller.updatePost
   createPost = controller.createPost
   getAllPosts = controller.getAllPosts
+  getPosts = controller.getPosts
   getArchives = controller.getArchives
   recordView = controller.recordView
   getPost = controller.getPost
@@ -609,13 +611,40 @@ describe('getPost 上下篇', () => {
     }
   }
 
-  function addPost(fresh, { slug, title, publishedAt }) {
+  function addPost(
+    fresh,
+    { slug, title, publishedAt, createdAt = null, isTop = 0, sortOrder = 0, status = 1 }
+  ) {
+    if (createdAt !== null) {
+      return fresh
+        .prepare(
+          `INSERT INTO posts (title, slug, content, summary, category_id, tags, is_top, status, sort_order, published_at, created_at)
+           VALUES (?, ?, '', '', NULL, '', ?, ?, ?, ?, ?)`
+        )
+        .run(title, slug, isTop, status, sortOrder, publishedAt, createdAt).lastInsertRowid
+    }
     return fresh
       .prepare(
         `INSERT INTO posts (title, slug, content, summary, category_id, tags, is_top, status, sort_order, published_at)
-         VALUES (?, ?, '', '', NULL, '', 0, 1, 0, ?)`
+         VALUES (?, ?, '', '', NULL, '', ?, ?, ?, ?)`
       )
-      .run(title, slug, publishedAt).lastInsertRowid
+      .run(title, slug, isTop, status, sortOrder, publishedAt).lastInsertRowid
+  }
+
+  function fetchList() {
+    const res = {
+      payload: null,
+      json(data) {
+        this.payload = data
+        return this
+      },
+    }
+    let error = null
+    getPosts({ query: { page: '1', pageSize: '50' } }, res, (err) => {
+      error = err
+    })
+    expect(error).toBeNull()
+    return res.payload.data.list
   }
 
   function fetchDetail(slug) {
@@ -633,42 +662,152 @@ describe('getPost 上下篇', () => {
     return { res, error }
   }
 
-  it('中间一篇同时返回上一篇与下一篇', () => {
+  it('按首页列表顺序（置顶、手动排序、发布时间倒序）返回上一篇与下一篇，并跳过草稿', () => {
     withFreshDb((fresh) => {
-      addPost(fresh, { slug: 'p1', title: '第一篇', publishedAt: '2026-01-01 10:00:00' })
-      addPost(fresh, { slug: 'p2', title: '第二篇', publishedAt: '2026-02-01 10:00:00' })
-      addPost(fresh, { slug: 'p3', title: '第三篇', publishedAt: '2026-03-01 10:00:00' })
+      addPost(fresh, {
+        slug: 'pinned-old',
+        title: '这是一些链接',
+        isTop: 1,
+        sortOrder: 16,
+        publishedAt: '2026-05-08T04:55:00.000Z',
+      })
+      addPost(fresh, {
+        slug: 'second',
+        title: '记得多记录生活',
+        isTop: 0,
+        sortOrder: 15,
+        publishedAt: '2026-08-20T11:46:00.000Z',
+      })
+      addPost(fresh, {
+        slug: 'third-newest',
+        title: '真理易逝 构石永恒',
+        isTop: 0,
+        sortOrder: 14,
+        publishedAt: '2026-09-19T02:13:00.000Z',
+      })
+      addPost(fresh, {
+        slug: 'fourth-oldest',
+        title: 'Be Happy',
+        isTop: 0,
+        sortOrder: 10,
+        publishedAt: '2026-04-09T14:57:00.000Z',
+      })
+      addPost(fresh, {
+        slug: 'draft-top',
+        title: '草稿不应出现',
+        isTop: 1,
+        sortOrder: 99,
+        status: 0,
+        publishedAt: '2026-10-01T00:00:00.000Z',
+      })
 
-      const { res, error } = fetchDetail('p2')
-      expect(error).toBeNull()
-      expect(res.payload.data.prev).toEqual({ slug: 'p1', title: '第一篇' })
-      expect(res.payload.data.next).toEqual({ slug: 'p3', title: '第三篇' })
+      const list = fetchList()
+      expect(list.map((item) => item.slug)).toEqual([
+        'pinned-old',
+        'second',
+        'third-newest',
+        'fourth-oldest',
+      ])
+
+      list.forEach((item, index) => {
+        const { res, error } = fetchDetail(item.slug)
+        expect(error).toBeNull()
+        const expectedPrev =
+          index > 0 ? { slug: list[index - 1].slug, title: list[index - 1].title } : null
+        const expectedNext =
+          index < list.length - 1
+            ? { slug: list[index + 1].slug, title: list[index + 1].title }
+            : null
+        expect(res.payload.data.prev).toEqual(expectedPrev)
+        expect(res.payload.data.next).toEqual(expectedNext)
+      })
     })
   })
 
-  it('首篇没有上一篇，末篇没有下一篇', () => {
+  it('未手动排序时按发布时间倒序：最新为首篇（无上一篇），最旧为末篇（无下一篇）', () => {
     withFreshDb((fresh) => {
-      addPost(fresh, { slug: 'q1', title: '较早', publishedAt: '2026-01-01 10:00:00' })
-      addPost(fresh, { slug: 'q2', title: '较晚', publishedAt: '2026-02-01 10:00:00' })
+      addPost(fresh, { slug: 'p1', title: '较早', publishedAt: '2026-01-01 10:00:00' })
+      addPost(fresh, { slug: 'p2', title: '居中', publishedAt: '2026-02-01 10:00:00' })
+      addPost(fresh, { slug: 'p3', title: '最新', publishedAt: '2026-03-01 10:00:00' })
 
-      const first = fetchDetail('q1')
+      const first = fetchDetail('p3')
+      expect(first.error).toBeNull()
       expect(first.res.payload.data.prev).toBeNull()
-      expect(first.res.payload.data.next.slug).toBe('q2')
+      expect(first.res.payload.data.next).toEqual({ slug: 'p2', title: '居中' })
 
-      const last = fetchDetail('q2')
+      const middle = fetchDetail('p2')
+      expect(middle.error).toBeNull()
+      expect(middle.res.payload.data.prev).toEqual({ slug: 'p3', title: '最新' })
+      expect(middle.res.payload.data.next).toEqual({ slug: 'p1', title: '较早' })
+
+      const last = fetchDetail('p1')
+      expect(last.error).toBeNull()
+      expect(last.res.payload.data.prev).toEqual({ slug: 'p2', title: '居中' })
       expect(last.res.payload.data.next).toBeNull()
-      expect(last.res.payload.data.prev.slug).toBe('q1')
     })
   })
 
-  it('发布时间相同时按 id 兜底，仍能给出确定的邻居', () => {
+  it('置顶、排序与发布时间均相同时按 id 倒序兜底，与首页列表顺序一致', () => {
     withFreshDb((fresh) => {
       addPost(fresh, { slug: 'same-a', title: 'A', publishedAt: '2026-05-01 10:00:00' })
       addPost(fresh, { slug: 'same-b', title: 'B', publishedAt: '2026-05-01 10:00:00' })
 
-      const { res } = fetchDetail('same-b')
-      expect(res.payload.data.prev.slug).toBe('same-a')
-      expect(res.payload.data.next).toBeNull()
+      const list = fetchList()
+      expect(list.map((item) => item.slug)).toEqual(['same-b', 'same-a'])
+
+      const first = fetchDetail('same-b')
+      expect(first.res.payload.data.prev).toBeNull()
+      expect(first.res.payload.data.next).toEqual({ slug: 'same-a', title: 'A' })
+
+      const second = fetchDetail('same-a')
+      expect(second.res.payload.data.prev).toEqual({ slug: 'same-b', title: 'B' })
+      expect(second.res.payload.data.next).toBeNull()
+    })
+  })
+
+  it('遗留无时区 published_at 按原始库值参与比较，不因 toIso 时区偏移错乱', () => {
+    withFreshDb((fresh) => {
+      addPost(fresh, { slug: 'legacy-early', title: '较早', publishedAt: '2026-08-29T20:00' })
+      addPost(fresh, { slug: 'legacy-late', title: '较晚', publishedAt: '2026-08-29T22:30' })
+
+      const late = fetchDetail('legacy-late')
+      expect(late.res.payload.data.prev).toBeNull()
+      expect(late.res.payload.data.next).toEqual({ slug: 'legacy-early', title: '较早' })
+
+      const early = fetchDetail('legacy-early')
+      expect(early.res.payload.data.prev).toEqual({ slug: 'legacy-late', title: '较晚' })
+      expect(early.res.payload.data.next).toBeNull()
+    })
+  })
+
+  it('published_at 为 NULL 时回退 created_at 参与上下篇排序', () => {
+    withFreshDb((fresh) => {
+      addPost(fresh, {
+        slug: 'has-pub',
+        title: '有发布时间',
+        publishedAt: '2026-05-01T00:00:00.000Z',
+        createdAt: '2026-05-01T00:00:00.000Z',
+      })
+      addPost(fresh, {
+        slug: 'null-pub-newer',
+        title: '无发布时间但更新',
+        publishedAt: null,
+        createdAt: '2026-06-01T00:00:00.000Z',
+      })
+
+      const list = fetchList()
+      expect(list.map((item) => item.slug)).toEqual(['null-pub-newer', 'has-pub'])
+
+      const first = fetchDetail('null-pub-newer')
+      expect(first.res.payload.data.prev).toBeNull()
+      expect(first.res.payload.data.next).toEqual({ slug: 'has-pub', title: '有发布时间' })
+
+      const second = fetchDetail('has-pub')
+      expect(second.res.payload.data.prev).toEqual({
+        slug: 'null-pub-newer',
+        title: '无发布时间但更新',
+      })
+      expect(second.res.payload.data.next).toBeNull()
     })
   })
 })

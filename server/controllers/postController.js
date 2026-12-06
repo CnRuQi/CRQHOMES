@@ -25,7 +25,7 @@ function getArchiveYearMonth(isoTime, timeZone = config.siteTimezone || 'Asia/Sh
 // 排序用的时间表达式：published_at 缺失时回退 created_at。
 // 列表与归档必须用同一套语义，否则同一批数据在两处的先后次序会对不上
 // （直接排 published_at 会把 NULL 行甩到末尾，而归档的 COALESCE 不会）
-const TIME_ORDER_EXPR = 'julianday(COALESCE(p.published_at, p.created_at))'
+const TIME_ORDER_EXPR = 'COALESCE(julianday(COALESCE(p.published_at, p.created_at)), 0)'
 const MAX_VIEW_TRACKING_ROWS = 100000
 
 // 格式化 IP 地址（处理 IPv6 格式）
@@ -215,8 +215,8 @@ function executePostListQuery(db, where, params, pageSize, offset, orderBy = 'de
 
   const orderClause =
     orderBy === 'recent'
-      ? `ORDER BY ${TIME_ORDER_EXPR} DESC`
-      : `ORDER BY p.is_top DESC, p.sort_order DESC, ${TIME_ORDER_EXPR} DESC`
+      ? `ORDER BY ${TIME_ORDER_EXPR} DESC, p.id DESC`
+      : `ORDER BY COALESCE(p.is_top, 0) DESC, COALESCE(p.sort_order, 0) DESC, ${TIME_ORDER_EXPR} DESC, p.id DESC`
   const listSqlBase = `
     SELECT 
       p.id, p.slug, p.title, p.summary, p.cover_image, p.tags, 
@@ -280,32 +280,40 @@ function getPostDetailStatements(db) {
          FROM posts p LEFT JOIN categories c ON p.category_id = c.id
          WHERE p.id = ? AND p.status = 1`
       ),
-      // 上下篇：与列表使用同一条时间表达式（发布时间优先），
-      // 同一时间戳用 id 兜底，保证任何数据下顺序都稳定
+      // 上下篇：严格对齐首页默认列表顺序（置顶 → 手动排序 → 发布时间倒序 → id 倒序），
+      // 保证列表顺序与文章详情页的「上一篇 / 下一篇」完全一致：
+      // prev = 列表中排在当前文章前面的紧邻一篇（排序键严格更大的最小值）
+      // next = 列表中排在当前文章后面的紧邻一篇（排序键严格更小的最大值）
       prevPost: db.prepare(
         `SELECT p.slug, p.title FROM posts p
          WHERE p.status = 1 AND p.id != ?
            AND (
-             julianday(COALESCE(p.published_at, p.created_at)) < julianday(?)
-             OR (
-               julianday(COALESCE(p.published_at, p.created_at)) = julianday(?)
-               AND p.id < ?
-             )
-           )
-         ORDER BY julianday(COALESCE(p.published_at, p.created_at)) DESC, p.id DESC
+             COALESCE(p.is_top, 0),
+             COALESCE(p.sort_order, 0),
+             COALESCE(julianday(COALESCE(p.published_at, p.created_at)), 0),
+             p.id
+           ) > (?, ?, COALESCE(julianday(?), 0), ?)
+         ORDER BY
+           COALESCE(p.is_top, 0) ASC,
+           COALESCE(p.sort_order, 0) ASC,
+           COALESCE(julianday(COALESCE(p.published_at, p.created_at)), 0) ASC,
+           p.id ASC
          LIMIT 1`
       ),
       nextPost: db.prepare(
         `SELECT p.slug, p.title FROM posts p
          WHERE p.status = 1 AND p.id != ?
            AND (
-             julianday(COALESCE(p.published_at, p.created_at)) > julianday(?)
-             OR (
-               julianday(COALESCE(p.published_at, p.created_at)) = julianday(?)
-               AND p.id > ?
-             )
-           )
-         ORDER BY julianday(COALESCE(p.published_at, p.created_at)) ASC, p.id ASC
+             COALESCE(p.is_top, 0),
+             COALESCE(p.sort_order, 0),
+             COALESCE(julianday(COALESCE(p.published_at, p.created_at)), 0),
+             p.id
+           ) < (?, ?, COALESCE(julianday(?), 0), ?)
+         ORDER BY
+           COALESCE(p.is_top, 0) DESC,
+           COALESCE(p.sort_order, 0) DESC,
+           COALESCE(julianday(COALESCE(p.published_at, p.created_at)), 0) DESC,
+           p.id DESC
          LIMIT 1`
       ),
     }
@@ -344,16 +352,19 @@ function getPost(req, res, next) {
       })()
       post.views += 1
     }
+    // 上下篇参考键必须在 toIso 转换之前取原始列值，保证与 SQL 里的 julianday() 同口径
+    const refTop = post.is_top ?? 0
+    const refSortOrder = post.sort_order ?? 0
+    const rawRefTime = post.published_at ?? post.created_at ?? null
+
     post.published_at = toIso(post.published_at)
     post.created_at = toIso(post.created_at)
     post.updated_at = toIso(post.updated_at)
     post.tags = parseTags(post.tags)
 
-    // 上下篇导航：读者读完一篇还需要继续走下去的入口。
-    // 参考时间必须取转换前的原始值，保证与 SQL 里的 julianday 同一口径
-    const refTime = post.published_at || post.created_at
-    const prev = stmts.prevPost.get(post.id, refTime, refTime, post.id) || null
-    const next = stmts.nextPost.get(post.id, refTime, refTime, post.id) || null
+    // 上下篇导航：读者读完一篇还能顺着列表顺序继续走下去
+    const prev = stmts.prevPost.get(post.id, refTop, refSortOrder, rawRefTime, post.id) || null
+    const next = stmts.nextPost.get(post.id, refTop, refSortOrder, rawRefTime, post.id) || null
 
     success(res, { post, prev, next })
   } catch (error) {

@@ -24,7 +24,7 @@ Vue 3 + Express 5 + SQLite 个人博客系统。前端 Vite 构建，后端 REST
 
 ### 已验证
 
-- 后端 9 个测试文件、83 个用例通过；前端 10 个测试文件、50 个用例通过，共 133 个用例通过；`lint`、`format:check` 和构建均退出 0。
+- 当前测试基线：后端 12 个测试文件、110 个用例通过；前端 12 个测试文件、62 个用例通过，共 172 个用例通过；`lint`、`format:check` 和构建均退出 0。
 - Light 主题 8 个路由在 320、375、414、768、1440 CSS 像素宽度通过回归；Dark 主题关键页面、真实 Markdown、图片加载失败、键盘排序均通过；axe violations/incomplete 均为 0。
 - root、server、client 的 `npm ci`、`npm ls` 和 `npm audit --offline` 已执行；离线审计结果来自本机缓存，不能替代联网漏洞库结论。
 - 后续 CI 对 root、server、client 分别执行联网 `npm audit --audit-level=high`；漏洞达到 high/critical 或 registry 无法访问时均会阻断 CI。

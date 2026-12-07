@@ -57,3 +57,4 @@ data/*.db-shm
 # Editor / Agent directories (本地工具与 AI 记忆目录，不上传仓库)
 .zcode/
 .workbuddy/
+.graphflow/

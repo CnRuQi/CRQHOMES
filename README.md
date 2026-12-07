@@ -14,7 +14,7 @@
 
 v2.2.0 在 v2.1.1 真机走查与 v2.0.1 安全边界基础上，完成全栈代码审查、Teamwork 隔离集成/E2E 验证与真实 Chromium 桌面/移动端全量交互验收。生产环境多实例部署应配置共享限流 store；默认进程内 store 只适用于单实例。
 
-前端 Markdown 内容现由 `MarkdownContent.vue` 以 Vue VNode 渲染，原始 HTML 被忽略，链接协议受限并经过 DOMPurify 防御；没有使用 `v-html`。后台编辑器按路由懒加载，公开路由不加载编辑器 chunk。当前前后端共 170 个测试用例通过（前端 62 + 后端 108）；root、server、client 官方 registry 依赖审计均为 0 high / 0 critical（生产依赖 0 vulnerabilities）。编辑器 chunk 仍有约 882.87 kB 的 Vite warning，详见 v2.2.0 Release Notes。
+前端 Markdown 内容现由 `MarkdownContent.vue` 以 Vue VNode 渲染，原始 HTML 被忽略，链接协议受限并经过 DOMPurify 防御；没有使用 `v-html`。后台编辑器按路由懒加载，公开路由不加载编辑器 chunk。当前前后端共 172 个测试用例通过（前端 62 + 后端 110）；root、server、client 官方 registry 依赖审计均为 0 high / 0 critical（生产依赖 0 vulnerabilities）。编辑器 chunk 仍有约 882.87 kB 的 Vite warning，详见 v2.2.0 Release Notes。
 
 ## 功能特性
 
@@ -31,7 +31,7 @@ v2.2.0 在 v2.1.1 真机走查与 v2.0.1 安全边界基础上，完成全栈代
 | SEO 优化        | meta 标签、Open Graph、动态 sitemap.xml                                               |
 | 用户认证        | JWT + bcrypt，httpOnly cookie 下发（前端不可读，防 XSS 窃取）                         |
 | 安全防护        | SQL 参数化、输入验证、CSRF 来源校验、DOMPurify 消毒、上传结构与请求限额、速率限制、Helmet、CORS |
-| 动画系统        | AOS 滚动动画、页面过渡、菜单交错动画、统计数字计数滚动，尊重 `prefers-reduced-motion` |
+| 动画系统        | 自研 `reveal.js` 入场揭示（IntersectionObserver）、页面过渡、菜单交错动画、统计数字计数滚动，尊重 `prefers-reduced-motion` |
 | 性能优化        | SQLite 轻量级数据库（WAL 模式），浏览量防刷持久化                                     |
 
 ## 技术栈
@@ -45,7 +45,7 @@ v2.2.0 在 v2.1.1 真机走查与 v2.0.1 安全边界基础上，完成全栈代
 | Vue Router            | ^4.5      | 官方路由管理器                             |
 | Pinia                 | ^2.3      | 状态管理                                   |
 | Axios                 | ^1.18     | HTTP 客户端（withCredentials）             |
-| AOS                   | ^2.3      | 滚动动画库                                 |
+| reveal.js（自研）     | 内置      | 基于 IntersectionObserver 的入场揭示动效   |
 | md-editor-v3          | ^6.5      | Markdown 编辑器                            |
 | marked                | ^18       | 公开 Markdown 解析（编辑器高亮由 md-editor-v3 按需加载） |
 | DOMPurify             | ^3.4      | HTML 消毒（防 XSS）                        |
@@ -341,7 +341,7 @@ GitHub Actions CI 会分别对根目录、`server/` 和 `client/` 的锁文件�
 ## 致谢
 
 - [Vue.js](https://vuejs.org/) · [Express](https://expressjs.org/) · [Vite](https://vitejs.dev/)
-- [AOS](https://michalsnik.github.io/aos/) · [md-editor-v3](https://imzbf.github.io/md-editor-v3/) · [DOMPurify](https://github.com/cure53/DOMPurify)
+- [md-editor-v3](https://imzbf.github.io/md-editor-v3/) · [DOMPurify](https://github.com/cure53/DOMPurify)
 
 ---
 

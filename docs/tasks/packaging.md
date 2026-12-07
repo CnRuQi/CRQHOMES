@@ -32,7 +32,7 @@
 ```bash
 npm run lint          # 0 error
 npm run format:check  # 全部符合 Prettier
-npm test              # 当前发布基线：后端 83 + 前端 50
+npm test              # 当前发布基线：后端 110 + 前端 62（共 172）
 ```
 
 > 项目最低要求 Node 20。若出现 `NODE_MODULE_VERSION` 不匹配，说明当前 `node_modules` 是由其他 Node ABI 安装或编译的；切换到受支持的 Node 版本后，在对应 package 目录重新执行 `npm ci`。

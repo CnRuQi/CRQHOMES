@@ -2,6 +2,7 @@
   "name": "pimublog",
   "private": true,
   "description": "披花沐雪 - One Last Kiss for the Beautiful World",
+  "license": "Apache-2.0",
   "scripts": {
     "lint": "npm run lint:client && npm run lint:server",
     "lint:client": "cd client && npm run lint",

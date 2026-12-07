@@ -110,7 +110,7 @@ posts (1) ──────── (N) view_tracking  [浏览记录]
 
 1. **所有 SQL 必须参数化**：使用 `?` 占位符，禁止字符串拼接；当前 SQL 主要位于 controllers，并通过 `getDb()` 执行
 2. **外键约束**：`posts.category_id → categories.id ON DELETE SET NULL`
-3. **软删除**：`posts.status` 字段（1=发布，0=草稿），不物理删除
+3. **状态与删除**：`posts.status` 字段区分发布与草稿（1=发布，0=草稿）；`DELETE /api/posts/:id` 执行事务物理删除，并同步清理 `view_tracking` 中的关联记录
 4. **索引**：高频查询字段必须有索引（status、is_top、category_id、created_at）
 
 ---
@@ -120,12 +120,13 @@ posts (1) ──────── (N) view_tracking  [浏览记录]
 | 层 | 安全措施 | 实现位置 |
 |----|---------|---------|
 | 传输 | HTTPS（生产环境） | Nginx 配置 |
-| 认证 | JWT Bearer Token | middleware/auth.js |
+| 认证 | JWT（`httpOnly` + `SameSite=Lax` Cookie 为主，兼支持 `Authorization: Bearer`）+ `token_version` 校验 | middleware/auth.js、controllers/authController.js |
+| CSRF | Cookie 写请求来源校验（`Origin`/`Referer` 白名单与 `Sec-Fetch-Site`） | middleware/csrf.js |
 | 输入 | express-validator | middleware/validator.js |
-| 输出 | Helmet 安全头 | app.js |
+| 输出 | Helmet 安全头（含可配 `CSP_IMG_ORIGINS`） | app.js |
 | 存储 | bcrypt 密码加密 | controllers/authController.js |
-| 上传 | MIME 类型白名单 + 大小限制 | routes/upload.js |
-| 速率 | express-rate-limit | app.js |
+| 上传 | MIME 白名单 + 首尾魔数校验 + 服务端扩展名 + 大小与配额限制 | controllers/uploadController.js、routes/upload.js |
+| 速率 | express-rate-limit（支持 `RATE_LIMIT_STORE_MODULE` 共享存储） | middleware/rateLimit.js、routes/* |
 
 ---
 
